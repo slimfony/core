@@ -36,6 +36,7 @@ final class JwksKeyProvider implements KeyProvider
     private array $keys = [];
     private float $loadedAt = 0.0;
     private float $lastRefetchAt = 0.0;
+    private readonly string $keyspace;
     private float $failedAt = -\INF; // when the provider last failed to answer: no new attempt for minRefetchSeconds
 
     /**
@@ -47,11 +48,13 @@ final class JwksKeyProvider implements KeyProvider
         private readonly ?LoggerInterface $logger = null,
         private int $ttlSeconds = 600 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('ttlSeconds must be at least 1.'); },
         private int $minRefetchSeconds = 30 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('minRefetchSeconds must not be negative.'); },
-        private readonly string $cachePrefix = 'slimfony_jwks:',
+        private readonly string $cachePrefix = '',
         private float $coldStartWaitSeconds = 3.0 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('coldStartWaitSeconds must not be negative.'); },
         ?\Closure $fetch = null,
         ?\Closure $now = null,
     ) {
+        // the shared APCu document belongs to one provider: another service (or another provider) in the same process must not share it
+        $this->keyspace = '' !== $cachePrefix ? $cachePrefix : 'slimfony_jwks_' . substr(hash('sha256', $jwksUri), 0, 12) . ':';
         if (!str_starts_with($jwksUri, 'https://')) {
             throw new ConfigurationException('The JWKS URI must use https.');
         }
@@ -89,7 +92,7 @@ final class JwksKeyProvider implements KeyProvider
     private function load(float $now, bool $force): void
     {
         $this->lastRefetchAt = $now;
-        $shared = apcu_fetch($this->cachePrefix . 'doc');
+        $shared = apcu_fetch($this->keyspace . 'doc');
         $fresh = \is_array($shared) && \is_string($shared['json'] ?? null) && \is_float($shared['at'] ?? null)
             && $now - $shared['at'] < ($force ? $this->minRefetchSeconds : $this->ttlSeconds);
 
@@ -105,11 +108,11 @@ final class JwksKeyProvider implements KeyProvider
         }
 
         // one worker fetches, the others keep using what they have (no thundering herd on the provider)
-        if (apcu_add($this->cachePrefix . 'lock', 1, 10)) {
+        if (apcu_add($this->keyspace . 'lock', 1, 10)) {
             try {
                 $json = ($this->fetch)($this->jwksUri);
                 $this->adopt($json, $now);
-                apcu_store($this->cachePrefix . 'doc', ['json' => $json, 'at' => $now]);
+                apcu_store($this->keyspace . 'doc', ['json' => $json, 'at' => $now]);
             } catch (\Throwable $e) {
                 $this->failedAt = $now;
                 $this->logger?->warning('JWKS refresh failed, keeping the keys already loaded: {error}', ['error' => $e::class]);
@@ -117,7 +120,7 @@ final class JwksKeyProvider implements KeyProvider
                     $this->adopt($shared['json'], $now); // an expired document is better than none
                 }
             } finally {
-                apcu_delete($this->cachePrefix . 'lock');
+                apcu_delete($this->keyspace . 'lock');
             }
         } elseif ([] === $this->keys) {
             $this->adoptWhenPublished($shared, $now);
@@ -131,7 +134,7 @@ final class JwksKeyProvider implements KeyProvider
     {
         while (!(\is_array($shared) && \is_string($shared['json'] ?? null)) && ($this->now)() - $start < $this->coldStartWaitSeconds) {
             usleep(20_000);
-            $shared = apcu_fetch($this->cachePrefix . 'doc');
+            $shared = apcu_fetch($this->keyspace . 'doc');
         }
         if (\is_array($shared) && \is_string($shared['json'] ?? null)) {
             $this->adopt($shared['json'], $start);
@@ -163,6 +166,9 @@ final class JwksKeyProvider implements KeyProvider
                 $this->logger?->warning('JWKS key skipped: {error}', ['error' => $e::class, 'kid' => $jwk['kid']]);
             }
         }
+        if ([] === $parsed) { // an empty or unusable document must not replace the keys that work
+            throw new \UnexpectedValueException('The JWKS document has no usable key.');
+        }
         $this->keys = $parsed;
         $this->loadedAt = $now;
     }
@@ -172,6 +178,8 @@ final class JwksKeyProvider implements KeyProvider
         $context = stream_context_create(['http' => ['timeout' => 3, 'follow_location' => 0], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
         $body = @file_get_contents($uri, false, $context, 0, self::MAX_BYTES); // a failure is reported by the exception below, not by a PHP warning in the log
 
-        return false === $body ? throw new \RuntimeException('JWKS download failed.') : $body;
+        $status = http_get_last_response_headers()[0] ?? '';
+
+        return false === $body || 1 !== preg_match('#^HTTP/\S+ 200\b#', $status) ? throw new \RuntimeException('JWKS download failed.') : $body;
     }
 }

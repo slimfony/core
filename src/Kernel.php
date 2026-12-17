@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Slimfony\Core;
 
 use Psr\Log\LoggerInterface;
+use Slimfony\Core\Auth\AuthMiddleware;
 use Slimfony\Core\Build\CompilationCache;
 use Slimfony\Core\Build\ContainerCompiler;
 use Slimfony\Core\Exception\ConfigurationException;
 use Slimfony\Core\Http\Attributes;
 use Slimfony\Core\Http\ErrorResponder;
 use Slimfony\Core\Http\MiddlewareInterface;
+use Slimfony\Core\Idempotency\IdempotencyMiddleware;
 use Slimfony\Core\Worker\StateResetter;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Exception\ServiceNotFoundException;
@@ -66,6 +68,15 @@ final class Kernel
         $this->container = $container;
         $this->matcher = new CompiledUrlMatcher($compilation->routes, new RequestContext());
         $this->errors = new ErrorResponder($debug, $logger);
+
+        $idempotencySeen = false;
+        foreach ($compilation->middlewareIds() as $id) {
+            $candidate = $container->get($id);
+            $idempotencySeen = $idempotencySeen || $candidate instanceof IdempotencyMiddleware;
+            if ($idempotencySeen && $candidate instanceof AuthMiddleware) {
+                throw new ConfigurationException('IdempotencyMiddleware must come after AuthMiddleware: before it, every caller shares one key space.');
+            }
+        }
 
         $chain = $this->dispatch(...);
         foreach (array_reverse($compilation->middlewareIds()) as $id) {

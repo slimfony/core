@@ -22,6 +22,7 @@ final class ConnectionFactory
      *                                 Bound parameters are still used; do not combine with session state (SET, advisory locks, LISTEN).
      */
     public static function create(
+        #[\SensitiveParameter]
         string $dsn,
         bool $transactionPooling = false,
         int $connectTimeoutSeconds = 3,

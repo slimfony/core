@@ -26,8 +26,9 @@ final class RequestIdMiddleware implements MiddlewareInterface
 
         $parent = $request->headers->get('traceparent');
         $continued = \is_string($parent) && 1 === preg_match('/^00-([0-9a-f]{32})-[0-9a-f]{16}-([0-9a-f]{2})$/D', $parent, $m) && '00000000000000000000000000000000' !== $m[1];
-        $traceId = $continued ? $m[1] : bin2hex(random_bytes(16));
-        $spanId = bin2hex(random_bytes(8)); // this service's own span; the caller's span is its parent
+        $fresh = bin2hex(random_bytes(24)); // one call for what is needed: a new trace id (32 characters) and this service's own span id (16)
+        $traceId = $continued ? $m[1] : substr($fresh, 0, 32);
+        $spanId = substr($fresh, 32, 16); // the caller's span is its parent
         $flags = $continued ? $m[2] : '01';
 
         $request->attributes->set(Attributes::REQUEST_ID, $requestId);

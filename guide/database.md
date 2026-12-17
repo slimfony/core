@@ -31,3 +31,5 @@ $retry->transactional(static function (Connection $db): void {
 
 
 What happens when the database is away for several seconds (and which pooler settings decide how long a request waits) is in [Failure behaviour and restarts](failure-behaviour.md).
+
+The connection is not encrypted unless you ask: libpq's default `sslmode` is `prefer`, which a party on the network path can downgrade to plain text. Put `sslmode=require` (or `verify-full` with the CA) in the DSN you hand to `ConnectionFactory::create()`.

@@ -52,7 +52,7 @@ final class JsonStdoutLogger extends AbstractLogger
 
         $safe = $this->sanitizer->sanitize($context);
         $record = [
-            'ts' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z'),
+            'ts' => \DateTimeImmutable::createFromTimestamp(microtime(true))->format('Y-m-d\TH:i:s.v\Z'),
             'level' => $level,
             'message' => self::interpolate($this->sanitizer->mask((string) $message), $safe),
         ];

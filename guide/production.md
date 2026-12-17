@@ -23,3 +23,9 @@ Workers then only `require` the dumped container and route table (shared by opca
 
 Never put secret values into `services.php`: use `%env(NAME)%`, so the dumped cache only ever holds the placeholder.
 
+Three more settings that decide how safe a deployment is:
+
+- **The compiled cache is code.** Container and routes are `require`d, with no integrity check: build them (`slimfony warmup`) as one user and run the service as another that can read the cache directory but not write to it (a read-only root file system does the same). If the runtime user can write there, any file-write bug becomes persistent code execution.
+- **A limit on the request body belongs at the edge.** PHP parses `POST` forms and multipart bodies (and, with Symfony 8.2, `PUT`, `PATCH` and `DELETE` bodies when the `Request` is created) before `BodySizeLimitMiddleware` runs, so the middleware is the second line: set `request_body max_size` in the web server and `post_max_size` in PHP.
+- **`TRUSTED_PROXIES=REMOTE_ADDR` trusts whoever connects.** Use it only when nothing but the proxy can reach the service (a network policy); otherwise a forged `X-Forwarded-For` becomes the client address that the metrics address list and the idempotency key space see.
+

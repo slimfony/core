@@ -64,6 +64,8 @@ final class KernelFailureTest extends TestCase
     public static function brokenConfigurations(): iterable
     {
         yield 'route without a _controller' => ['/services.php', '/Bad/route_without_controller.php'];
+        yield 'scopes given as a string' => ['/services.php', '/Bad/route_with_scope_string.php'];
+        yield 'idempotency before authentication' => ['/Bad/idempotency_before_auth.php', '/Bad/empty_routes.php'];
         yield 'middleware id that is not a middleware' => ['/Bad/middleware_not_a_middleware.php', '/Bad/empty_routes.php'];
     }
 }

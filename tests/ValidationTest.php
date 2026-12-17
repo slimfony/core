@@ -83,4 +83,15 @@ final class ValidationTest extends TestCase
         self::assertStringContainsString('@db.internal/shop', $text);
         self::assertStringContainsString('x=1', $text);
     }
+
+    public function testMaskingStaysFastOnHostileTextAndNeverWritesAnythingUnchecked(): void
+    {
+        $started = microtime(true);
+        $masked = new ContextSanitizer()->mask(str_repeat('eyJ-', 250_000) . '.x.');
+
+        self::assertLessThan(1.0, microtime(true) - $started, 'a megabyte of look-alike tokens is not a way to stall a worker');
+        self::assertLessThan(20_000, \strlen($masked));
+        self::assertStringContainsString('bytes cut', $masked);
+        self::assertStringNotContainsString('eyJ-eyJ-eyJ-eyJ-' . str_repeat('eyJ-', 5_000), $masked);
+    }
 }

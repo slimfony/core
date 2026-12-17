@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-17
+
+A security release after a third review (vulnerability review, modern PHP, performance). No API change.
+
+### Security
+- **The masking of secrets in log texts took quadratic time**: a text of `eyJ-eyJ-...` made the JWT pattern restart at every position (200 KB took 3.6 s of CPU, a megabyte took minutes), so any request-derived text in a log line or exception message could stall a worker. The patterns are linear now (a JWT can only start where a run of its characters starts), a text is cut at 16 KiB before masking, and when PCRE gives up the text is withheld instead of being logged unmasked.
+- **`JwksKeyProvider` shares its APCu document per provider URI** (a hash of the URI is part of the default key prefix). Two services or two providers in one FrankenPHP process used to share one document, so one could plant the keys the other accepts. A document without a usable key no longer replaces the keys that work, and only a `200` answer counts as a document.
+- **A route's `_scopes` that is not a list of names fails closed**: it is refused when the container is built (`warmup`), and a request is answered `403` if one gets through (it used to mean "no scope needed"). `_public` and `_idempotent` must be true or false.
+- **`IdempotencyMiddleware` before `AuthMiddleware` is refused at boot**: before authentication every caller shares one key space (the client address), so one caller could be replayed another's stored response.
+- Log masking also covers the keys `private_key`, `jwt`, `signature` and `session`.
+
+### Changed
+- `ProcessMetricsEndpoint` reads a request head in slices of a fifth of a second, so a slow peer holds the process for about a second in all.
+- `#[\SensitiveParameter]` on the DSN of `ConnectionFactory::create()` and the token of `MetricsController`; `JsonStdoutLogger` builds its timestamp with `DateTimeImmutable::createFromTimestamp()`; the request id middleware makes one `random_bytes()` call instead of three.
+
+### Documentation
+- Production: the compiled cache is code (do not let the runtime user write it), the body limit belongs at the edge, `TRUSTED_PROXIES=REMOTE_ADDR`. Database: `sslmode`.
+
 ## [1.0.5] - 2026-11-23
 
 ### Changed
@@ -163,7 +181,8 @@ First tagged release: the foundation of the core. Pre-1.0: only classes marked `
 - Quality gates: PHPStan level max, php-cs-fixer (PER-CS and PHP 8.4 risky sets), architecture tests (strict_types, final, `#[\Override]`, typed constants, `@api`/`@internal`, declared dependencies only), random-order tests, executable README samples.
 - Supply chain: GitHub Actions pinned to commit SHAs, Dependabot, weekly outdated-dependency check, `composer audit` in CI.
 
-[Unreleased]: https://github.com/slimfony/core/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/slimfony/core/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/slimfony/core/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/slimfony/core/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/slimfony/core/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/slimfony/core/compare/v1.0.2...v1.0.3

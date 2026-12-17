@@ -39,7 +39,10 @@ final class AuthMiddleware implements MiddlewareInterface
         }
 
         $required = $request->attributes->get(Attributes::SCOPES);
-        foreach (\is_array($required) ? $required : [] as $scope) {
+        if (null !== $required && !\is_array($required)) {
+            return new ProblemResponse(403, $requestId); // a malformed scope list never means 'no scope needed'
+        }
+        foreach ($required ?? [] as $scope) {
             if (!\is_string($scope) || !$principal->hasScope($scope)) {
                 return new ProblemResponse(403, $requestId);
             }

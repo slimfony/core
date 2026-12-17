@@ -25,6 +25,7 @@ final class MetricsController
      */
     public function __construct(
         private readonly MetricsRegistry $registry,
+        #[\SensitiveParameter]
         private readonly ?string $bearerToken = null,
         private readonly array $allowedCidrs = [],
     ) {

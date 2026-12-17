@@ -12,8 +12,17 @@ namespace Slimfony\Core\Log;
  */
 final class ContextSanitizer
 {
-    private const string SECRET_KEY = '/pass|secret|token|authorization|api[-_]?key|cookie|dsn|credential/i';
+    private const string SECRET_KEY = '/pass|secret|token|authorization|api[-_]?key|cookie|dsn|credential|private[-_]?key|jwt|signature|session/i';
     private const int MAX_DEPTH = 5;
+    private const int MAX_TEXT_BYTES = 16_384;
+
+    /** Each pattern is linear in the text: possessive runs, and a JWT can only start where a run of its characters starts. */
+    private const array PATTERNS = [
+        '#(://[^/\s:@]+:)[^\s/]+@#' => '$1[redacted]@', // up to the last @: a password may contain one
+        '/\b(password|passwd|pwd|secret|token|access_token|refresh_token|api[_-]?key)=[^&\s"\']+/i' => '$1=[redacted]',
+        '#\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}+#i' => '$1 [redacted]',
+        '#(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}+\.[A-Za-z0-9_-]{4,}+\.[A-Za-z0-9_-]*+#' => '[redacted jwt]',
+    ];
     private const int MAX_TRACE_FRAMES = 15;
 
     /**
@@ -45,11 +54,18 @@ final class ContextSanitizer
      */
     public function mask(string $text): string
     {
-        $text = preg_replace('#(://[^/\s:@]+:)[^\s/]+@#', '$1[redacted]@', $text) ?? $text; // up to the last @: a password may contain one
-        $text = preg_replace('/\b(password|passwd|pwd|secret|token|access_token|refresh_token|api[_-]?key)=[^&\s"\']+/i', '$1=[redacted]', $text) ?? $text;
-        $text = preg_replace('#\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}#i', '$1 [redacted]', $text) ?? $text;
+        if (\strlen($text) > self::MAX_TEXT_BYTES) { // a log line has no use for more, and the patterns below should not run over megabytes of attacker text
+            $text = substr($text, 0, self::MAX_TEXT_BYTES) . '...[' . (\strlen($text) - self::MAX_TEXT_BYTES) . ' bytes cut]';
+        }
 
-        return preg_replace('#\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*#', '[redacted jwt]', $text) ?? $text;
+        foreach (self::PATTERNS as $pattern => $replacement) {
+            $text = preg_replace($pattern, $replacement, $text);
+            if (null === $text) { // PCRE gave up: never write the unmasked text instead
+                return '[text withheld: it could not be checked for secrets]';
+            }
+        }
+
+        return $text;
     }
 
     /**

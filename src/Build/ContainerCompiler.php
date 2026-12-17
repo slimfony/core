@@ -45,6 +45,16 @@ final class ContainerCompiler
                 throw new ConfigurationException(\sprintf('Every route needs a string "%s" service id.', Attributes::CONTROLLER));
             }
             $container->getDefinition($id)->setPublic(true);
+
+            $scopes = $route->getDefault(Attributes::SCOPES);
+            if (null !== $scopes && (!\is_array($scopes) || !array_is_list($scopes) || !array_all($scopes, static fn(mixed $scope): bool => \is_string($scope)))) {
+                throw new ConfigurationException(\sprintf('The "%s" default of a route must be a list of scope names.', Attributes::SCOPES));
+            }
+            foreach ([Attributes::PUBLIC, Attributes::IDEMPOTENT] as $flag) {
+                if (null !== $route->getDefault($flag) && !\is_bool($route->getDefault($flag))) {
+                    throw new ConfigurationException(\sprintf('The "%s" default of a route must be true or false.', $flag));
+                }
+            }
         }
 
         // always present: a dumped container without any parameter cannot answer getParameter() at all

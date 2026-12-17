@@ -222,4 +222,34 @@ final class JwksKeyProviderTest extends TestCase
         self::assertNull($provider->keyFor('k1'));
         self::assertStringStartsWith('warning: JWKS refresh failed', $logger->records[0]);
     }
+
+    public function testTwoProvidersInOneProcessDoNotShareTheirKeyDocument(): void
+    {
+        $mine = new FakeJwksEndpoint([JwtKeys::generate('ES256', 'mine')]);
+        $other = new FakeJwksEndpoint([JwtKeys::generate('ES256', 'other')]);
+
+        $first = new JwksKeyProvider('https://one.example.test/jwks', fetch: $mine(...));
+        $second = new JwksKeyProvider('https://two.example.test/jwks', fetch: $other(...));
+
+        try {
+            self::assertNotNull($first->keyFor('mine'));
+            self::assertNull($second->keyFor('mine'), 'the other provider answers with its own keys only');
+            self::assertSame(1, $other->requests, 'and asked its own endpoint');
+        } finally {
+            apcu_delete(new \APCUIterator('/^slimfony_jwks_/'));
+        }
+    }
+
+    public function testADocumentWithoutUsableKeysDoesNotReplaceTheKeysThatWork(): void
+    {
+        $endpoint = new FakeJwksEndpoint([JwtKeys::generate('ES256')]);
+        $clock = new TestClock(1000.0);
+        $provider = new JwksKeyProvider(self::URI, ttlSeconds: 10, minRefetchSeconds: 1, cachePrefix: $this->prefix, fetch: $endpoint(...), now: $clock(...));
+        self::assertNotNull($provider->keyFor('k1'));
+
+        $endpoint->published = []; // a broken or hostile provider answers with an empty set
+        $clock->now = 1000.0 + 11;
+
+        self::assertNotNull($provider->keyFor('k1'), 'the keys that worked before still work');
+    }
 }
