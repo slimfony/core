@@ -60,7 +60,7 @@ final readonly class Kernel
                 $logger?->warning('No compiled cache found; compiling at boot. Run `bin/slimfony warmup` at build time.');
             }
         }
-        $compilation ??= new ContainerCompiler($servicesFile, $routesFile)->compile();
+        $compilation ??= new ContainerCompiler($servicesFile, $routesFile)->compile(resolveEnv: true);
 
         $container = $compilation->container;
         foreach ($synthetic as $id => $service) {

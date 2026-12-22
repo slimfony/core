@@ -28,7 +28,13 @@ final readonly class ContainerCompiler
         private string $routesFile,
     ) {}
 
-    public function compile(): Compilation
+    /**
+     * @param bool $resolveEnv true for a container that is used as it is (the Kernel compiling at boot): the `%env()%`
+     *                         placeholders are replaced by the values of the environment now. False for what is dumped to
+     *                         the cache (`warmup`): the dumped container reads the environment when the service is built,
+     *                         and no value of the build machine ends up in a file.
+     */
+    public function compile(bool $resolveEnv = false): Compilation
     {
         $container = new ContainerBuilder();
         $container->setResourceTracking(false);
@@ -65,7 +71,7 @@ final readonly class ContainerCompiler
             $container->getDefinition($id)->setPublic(true);
         }
 
-        $container->compile();
+        $container->compile($resolveEnv);
 
         return new Compilation($container, new CompiledUrlMatcherDumper($routes)->getCompiledRoutes());
     }

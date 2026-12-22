@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed
+- **A Kernel that compiles at boot resolves `%env()%` placeholders.** Without a warmed cache (or with the debug fallback) the container is used as it is, and the placeholders stayed text: a service configured with `%env(METRICS_TOKEN)%` got the placeholder instead of the value (so `/metrics` answered 401). The `warmup` path was not affected: the dumped container reads the environment when the service is built.
+
 ## [2.0.0] - 2026-12-22
 
 PHP 8.6 and Symfony 8.2 are the minimum: a major version. What it asks of your code is in [UPGRADE.md](UPGRADE.md#1x-to-20).
