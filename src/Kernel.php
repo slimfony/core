@@ -29,13 +29,14 @@ use Symfony\Component\Routing\RequestContext;
  *
  * @api
  */
-final class Kernel
+final readonly class Kernel
 {
-    private readonly ContainerInterface $container;
-    private readonly CompiledUrlMatcher $matcher;
-    private readonly ErrorResponder $errors;
+    private ContainerInterface $container;
+    private CompiledUrlMatcher $matcher;
+    private ErrorResponder $errors;
+    private StateResetter $resetter;
     /** @var \Closure(Request): Response */
-    private readonly \Closure $chain;
+    private \Closure $chain;
 
     /**
      * @param string|null           $cacheDir  directory written by `bin/slimfony warmup`. Used when it holds a complete
@@ -69,8 +70,12 @@ final class Kernel
         $this->matcher = new CompiledUrlMatcher($compilation->routes, new RequestContext());
         $this->errors = new ErrorResponder($debug, $logger);
 
+        $resetter = $container->get(StateResetter::class);
+        $this->resetter = $resetter instanceof StateResetter ? $resetter : throw new ConfigurationException('StateResetter service missing.');
+
+        $middlewareIds = $compilation->middlewareIds();
         $idempotencySeen = false;
-        foreach ($compilation->middlewareIds() as $id) {
+        foreach ($middlewareIds as $id) {
             $candidate = $container->get($id);
             $idempotencySeen = $idempotencySeen || $candidate instanceof IdempotencyMiddleware;
             if ($idempotencySeen && $candidate instanceof AuthMiddleware) {
@@ -79,35 +84,34 @@ final class Kernel
         }
 
         $chain = $this->dispatch(...);
-        foreach (array_reverse($compilation->middlewareIds()) as $id) {
+        $errors = $this->errors;
+        foreach (array_reverse($middlewareIds) as $id) {
             $middleware = $container->get($id);
             if (!$middleware instanceof MiddlewareInterface) {
                 throw new ConfigurationException(\sprintf('Service "%s" must implement %s.', $id, MiddlewareInterface::class));
             }
             $inner = $chain;
-            $errors = $this->errors;
-            // the layers around this middleware get a response even when it, or one inside it, throws
-            $next = static function (Request $request) use ($inner, $errors): Response {
+            // one closure per layer: a layer that throws is answered here, so the layers around it still get a response
+            $chain = static function (Request $request) use ($middleware, $inner, $errors): Response {
                 try {
-                    return $inner($request);
+                    return $middleware->process($request, $inner);
                 } catch (\Throwable $e) {
                     return $errors->respond($request, $e);
                 }
             };
-            $chain = static fn(Request $request): Response => $middleware->process($request, $next);
         }
         $this->chain = $chain;
     }
 
+    /**
+     * The response to send. Every error is already turned into a response (see ErrorResponder): this method does not throw.
+     */
+    #[\NoDiscard]
     public function handle(Request $request): Response
     {
         $this->route($request); // before the middleware chain, so middleware can see the matched route and its defaults
 
-        try {
-            return ($this->chain)($request);
-        } catch (\Throwable $e) { // a middleware itself failed
-            return $this->errors->respond($request, $e);
-        }
+        return ($this->chain)($request);
     }
 
     /**
@@ -115,9 +119,7 @@ final class Kernel
      */
     public function reset(): void
     {
-        $resetter = $this->container->get(StateResetter::class);
-        $resetter instanceof StateResetter || throw new ConfigurationException('StateResetter service missing.');
-        $resetter->reset();
+        $this->resetter->reset();
     }
 
     /**
@@ -129,9 +131,7 @@ final class Kernel
     {
         try {
             $this->matcher->getContext()->fromRequest($request);
-            foreach ($this->matcher->matchRequest($request) as $key => $value) {
-                $request->attributes->set((string) $key, $value);
-            }
+            $request->attributes->add($this->matcher->matchRequest($request));
         } catch (\Throwable $e) {
             $request->attributes->set(Attributes::ROUTING_ERROR, $e);
         }

@@ -14,9 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @api
  */
-final class RequestIdMiddleware implements MiddlewareInterface
+final readonly class RequestIdMiddleware implements MiddlewareInterface
 {
-    public function __construct(private readonly ?RequestContext $context = null) {}
+    public function __construct(private ?RequestContext $context = null) {}
 
     #[\Override]
     public function process(Request $request, \Closure $next): Response

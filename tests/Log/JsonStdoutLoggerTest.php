@@ -9,6 +9,7 @@ use Psr\Log\LogLevel;
 use Slimfony\Core\Http\RequestIdMiddleware;
 use Slimfony\Core\Log\JsonStdoutLogger;
 use Slimfony\Core\Log\RequestContext;
+use Slimfony\Core\Tests\Support\Attempts;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -132,12 +133,15 @@ final class JsonStdoutLoggerTest extends TestCase
     }
     public function testABrokenLogPipeNeverBreaksTheRequest(): void
     {
-        $logger = new JsonStdoutLogger(sink: static function (string $line): void {
+        $writes = new Attempts();
+        $logger = new JsonStdoutLogger(sink: static function (string $line) use ($writes): void {
+            ++$writes->n;
+
             throw new \RuntimeException('the pipe is closed');
         });
 
-        $logger->error('something happened');
+        $logger->error('something happened'); // no exception comes out of the logger
 
-        $this->addToAssertionCount(1); // reaching this line is the point: no exception came out of the logger
+        self::assertSame(1, $writes->n, 'the line was written (and failed) once');
     }
 }

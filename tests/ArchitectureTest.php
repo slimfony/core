@@ -6,6 +6,10 @@ namespace Slimfony\Core\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Slimfony\Core\Auth\Principal;
+use Slimfony\Core\Config\Env;
+use Slimfony\Core\Database\Retry;
+use Slimfony\Core\Kernel;
 
 /**
  * The code rules from GUIDELINES.md that a machine can check, so a review never has to.
@@ -37,7 +41,7 @@ final class ArchitectureTest extends TestCase
                 $classes[$file->getPathname()] = $name;
             }
         }
-        self::assertNotEmpty($classes);
+        self::assertNotSame([], $classes);
 
         return $classes;
     }
@@ -87,7 +91,7 @@ final class ArchitectureTest extends TestCase
                 $inherited = (false !== $parent && $parent->hasMethod($method->getName()))
                     || [] !== array_filter($class->getInterfaces(), static fn(\ReflectionClass $i): bool => $i->hasMethod($method->getName()));
                 if ($inherited) {
-                    self::assertNotEmpty($method->getAttributes(\Override::class), \sprintf('%s::%s() needs #[\Override]', $name, $method->getName()));
+                    self::assertNotSame([], $method->getAttributes(\Override::class), \sprintf('%s::%s() needs #[\Override]', $name, $method->getName()));
                 }
             }
         }
@@ -99,5 +103,71 @@ final class ArchitectureTest extends TestCase
             $doc = new \ReflectionClass($name)->getDocComment();
             self::assertTrue(false !== $doc && 1 === preg_match('/@(api|internal)\b/', $doc), $name . ' needs @api or @internal (the SemVer promise covers @api only)');
         }
+    }
+
+    #[DataProvider('codeBases')]
+    public function testAClassWhoseEveryPropertyIsReadonlyIsAReadonlyClass(string $directory, string $namespace): void
+    {
+        $offenders = [];
+        foreach (self::classesIn($directory, $namespace) as $name) {
+            $class = new \ReflectionClass($name);
+            if ($class->isInterface() || $class->isEnum() || $class->isReadOnly() || false !== $class->getParentClass()) { // a readonly class cannot extend one that is not
+                continue;
+            }
+            $properties = $class->getProperties();
+            if ([] !== $properties && array_all($properties, static fn(\ReflectionProperty $property): bool => $property->isReadOnly())) {
+                $offenders[] = $name;
+            }
+        }
+        self::assertSame([], $offenders, 'every property of these classes is readonly: declare the class readonly');
+    }
+
+    #[DataProvider('codeBases')]
+    public function testNoErrorIsSuppressedWithTheAtOperator(string $directory, string $namespace): void
+    {
+        // creating a socket reports through the socket layer, which the stream error API (error_mode) does not cover
+        $allowed = ['ProcessMetricsEndpoint.php' => 1];
+        foreach (array_keys(self::classesIn($directory, $namespace)) as $file) {
+            $suppressions = \count(array_filter(\PhpToken::tokenize((string) file_get_contents($file)), static fn(\PhpToken $token): bool => $token->is('@')));
+            self::assertSame($allowed[basename($file)] ?? 0, $suppressions, $file . ': no @ suppression; use the stream error_mode or check before the call');
+        }
+    }
+
+    #[DataProvider('codeBases')]
+    public function testNoParameterIsImplicitlyNullable(string $directory, string $namespace): void
+    {
+        foreach (self::classesIn($directory, $namespace) as $name) {
+            foreach (new \ReflectionClass($name)->getMethods() as $method) {
+                foreach ($method->getParameters() as $parameter) {
+                    $type = $parameter->getType();
+                    $nullDefault = $parameter->isDefaultValueAvailable() && null === $parameter->getDefaultValue();
+                    self::assertFalse($nullDefault && null !== $type && !$type->allowsNull(), \sprintf('%s::%s(): $%s defaults to null, so its type must say ?', $name, $method->getName(), $parameter->getName()));
+                }
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{class-string, string}>
+     */
+    public static function resultsThatMustBeUsed(): iterable
+    {
+        yield 'the response of a request' => [Kernel::class, 'handle'];
+        yield 'what a read returned' => [Retry::class, 'read'];
+        yield 'the principal of the request' => [Principal::class, 'from'];
+        foreach (['get', 'string', 'int', 'bool'] as $getter) {
+            yield 'Env::' . $getter => [Env::class, $getter];
+        }
+    }
+
+    /**
+     * A caller that drops one of these results has a bug (a response never sent, a value read for nothing): PHP warns.
+     *
+     * @param class-string $class
+     */
+    #[DataProvider('resultsThatMustBeUsed')]
+    public function testResultsThatMustBeUsedAreMarkedNoDiscard(string $class, string $method): void
+    {
+        self::assertCount(1, new \ReflectionMethod($class, $method)->getAttributes(\NoDiscard::class), $class . '::' . $method . '() needs #[\NoDiscard]');
     }
 }

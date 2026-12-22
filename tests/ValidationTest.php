@@ -6,7 +6,9 @@ namespace Slimfony\Core\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Slimfony\Core\Auth\Jwt\JwksKeyProvider;
 use Slimfony\Core\Config\Env;
+use Slimfony\Core\Config\Trust;
 use Slimfony\Core\Exception\ConfigurationException;
 use Slimfony\Core\Log\ContextSanitizer;
 use Slimfony\Core\Observability\MetricsRegistry;
@@ -31,6 +33,11 @@ final class ValidationTest extends TestCase
         yield 'a garbage collection threshold of zero' => [static fn() => new GarbageCollection(rootsThreshold: 0), \InvalidArgumentException::class];
         yield 'a required integer that is not set' => [static fn() => new Env([])->int('PORT'), ConfigurationException::class];
         yield 'a required string that is not set' => [static fn() => new Env([])->string('DSN'), ConfigurationException::class];
+        yield 'a secret file path with a NUL byte' => [static fn() => new Env(['DSN_FILE' => "/run/secrets/dsn\0"])->string('DSN'), ConfigurationException::class];
+        yield 'a trusted host written as a URL' => [static fn() => new Trust(new Env(['TRUSTED_HOSTS' => 'api.example.com, https://api.example.com']))->apply(), ConfigurationException::class];
+        yield 'a trusted host with a port' => [static fn() => new Trust(new Env(['TRUSTED_HOSTS' => 'api.example.com:443']))->apply(), ConfigurationException::class];
+        yield 'a JWKS URI without a host' => [static fn() => new JwksKeyProvider('https:///keys'), ConfigurationException::class];
+        yield 'a JWKS URI over plain http' => [static fn() => new JwksKeyProvider('http://idp.example.com/keys'), ConfigurationException::class];
     }
 
     /**
@@ -70,7 +77,7 @@ final class ValidationTest extends TestCase
     {
         $this->expectException(ConfigurationException::class);
 
-        new Env(['DB_PASSWORD_FILE' => '/no/such/file'])->string('DB_PASSWORD');
+        (void) new Env(['DB_PASSWORD_FILE' => '/no/such/file'])->string('DB_PASSWORD');
     }
 
     public function testCredentialsInQueryStringsAndPasswordsWithAnAtSignAreMasked(): void

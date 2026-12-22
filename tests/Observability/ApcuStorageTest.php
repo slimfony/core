@@ -35,7 +35,9 @@ final class ApcuStorageTest extends TestCase
         $storage->add('c|requests|GET', 2);
         $storage->add('s|time|', 1_500_000);
 
-        self::assertEquals(['c|requests|GET' => 3, 's|time|' => 1_500_000], $storage->all()); // APCu iteration order is unspecified
+        $all = $storage->all();
+        ksort($all); // APCu iteration order is unspecified
+        self::assertSame(['c|requests|GET' => 3, 's|time|' => 1_500_000], $all);
 
         apcu_delete('slimfony_test_foreign_key');
     }
@@ -49,6 +51,8 @@ final class ApcuStorageTest extends TestCase
         $storage->add('c|total|', 5);
         $storage->add('c|total|', 5);
 
-        self::assertEquals(['g|depth|' => 4, 'c|total|' => 10], $storage->all());
+        $all = $storage->all();
+        ksort($all); // APCu iteration order is unspecified
+        self::assertSame(['c|total|' => 10, 'g|depth|' => 4], $all);
     }
 }

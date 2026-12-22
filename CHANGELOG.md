@@ -4,6 +4,33 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
+PHP 8.6 and Symfony 8.2 are the minimum: a major version. What it asks of your code is in [UPGRADE.md](UPGRADE.md#1x-to-20).
+
+### Changed
+- **Requirements**: PHP `^8.6`, Symfony components `^8.2`, Doctrine DBAL `^4.6`. The core also replaces the `php82`, `php83`, `php85` and `php86` polyfills.
+- **`#[\NoDiscard]`** on `Kernel::handle()`, `Retry::read()`, `Principal::from()` and the getters of `Env`.
+- The default clocks and other test seams (`now`, `sleep`, `fetch`, `requestFactory`) are closures in the signature instead of `null`.
+- Classes whose state is fixed at construction are `readonly` classes; `DbalIdempotencyStore` implements `ResetInterface`; `DbalIdempotencyStore::$ttlSeconds`, `$lockSeconds` and `IdempotencyMiddleware::$retryAfterSeconds` validate themselves.
+- `JwksKeyProvider` parses its URI with `Uri\Rfc3986\Uri` (absolute `https` with a host) and downloads with TLS 1.2 or newer; a failed download is reported through PHP 8.6's stream error mode instead of the `@` operator.
+- `Trust::apply()` refuses a `TRUSTED_HOSTS` entry that is not a host name; `Env` refuses a `NAME_FILE` path with a NUL byte.
+
+### Performance
+- The middleware chain has one closure per layer instead of two; the kernel resolves the state resetter once, at boot, and puts the matched route into the request attributes in one call.
+- `Counter` and `Histogram` remember the storage keys of the label values they have seen (bounded per worker); a histogram encodes its labels once per observation instead of twice.
+- `JwtAuthenticator` decodes the verified payload once instead of encoding the library's object to JSON and decoding it again.
+- `DbalIdempotencyStore`: a new key costs one statement instead of two, a repeated key two instead of three or four (the kept answer is read with the state).
+- The dumped container carries no doc comments.
+
+### Quality
+- PHPStan with bleeding edge, the PHPUnit and deprecation rules, and stricter checks (callable signatures, too wide return types, uninitialized properties); php-cs-fixer with PER-CS 3.0, the PHP 8.5 and PHPUnit 11 migration sets and more risky rules; PHPUnit fails on incomplete tests, an empty suite and its own notices and warnings too. `composer ci` runs `composer validate --strict` first.
+- `ArchitectureTest` also checks that a class whose every property is readonly is a readonly class, that nothing is suppressed with `@` (one documented exception), that no parameter is implicitly nullable, and which methods carry `#[\NoDiscard]`.
+- CI, the smoke test (FrankenPHP 1.14, APCu 5.2), the benchmark and the release run PHP 8.6.
+
+### Documentation
+- Production: recommended `php.ini` settings for PHP 8.6. Contributing: running the checks in a PHP 8.6 container.
+
 ## [1.0.6] - 2026-12-17
 
 A security release after a third review (vulnerability review, modern PHP, performance). No API change.
@@ -181,7 +208,8 @@ First tagged release: the foundation of the core. Pre-1.0: only classes marked `
 - Quality gates: PHPStan level max, php-cs-fixer (PER-CS and PHP 8.4 risky sets), architecture tests (strict_types, final, `#[\Override]`, typed constants, `@api`/`@internal`, declared dependencies only), random-order tests, executable README samples.
 - Supply chain: GitHub Actions pinned to commit SHAs, Dependabot, weekly outdated-dependency check, `composer audit` in CI.
 
-[Unreleased]: https://github.com/slimfony/core/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/slimfony/core/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/slimfony/core/compare/v1.0.6...v2.0.0
 [1.0.6]: https://github.com/slimfony/core/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/slimfony/core/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/slimfony/core/compare/v1.0.3...v1.0.4

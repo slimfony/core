@@ -13,6 +13,12 @@ namespace Slimfony\Core\Observability;
  */
 final class Histogram
 {
+    /** label value tuples remembered per worker; more distinct tuples than this are encoded on every call */
+    private const int MEMO_LIMIT = 1024;
+
+    /** @var array<string, array{list<string>, string, string}> per label tuple: the tuple, the bucket key without its index, the sum key */
+    private array $keys = [];
+
     /**
      * @internal create histograms with MetricsRegistry::histogram()
      *
@@ -44,7 +50,30 @@ final class Histogram
             }
         }
 
-        $this->storage->add(Keys::of(Keys::BUCKET, $this->name, $labelValues, $index), 1);
-        $this->storage->add(Keys::of(Keys::SUM_MICROSECONDS, $this->name, $labelValues), max(0, (int) round($seconds * 1_000_000)));
+        [, $bucketPrefix, $sumKey] = $this->keys($labelValues);
+        $this->storage->add($bucketPrefix . $index, 1);
+        $this->storage->add($sumKey, max(0, (int) round($seconds * 1_000_000)));
+    }
+
+    /**
+     * @param list<string> $labelValues
+     *
+     * @return array{list<string>, string, string}
+     */
+    private function keys(array $labelValues): array
+    {
+        $lookup = implode("\0", $labelValues);
+        $known = $this->keys[$lookup] ?? null;
+        if (null !== $known && $known[0] === $labelValues) {
+            return $known;
+        }
+
+        $labels = Keys::labels($labelValues);
+        $keys = [$labelValues, Keys::of(Kind::Bucket, $this->name, $labels) . '|', Keys::of(Kind::SumMicroseconds, $this->name, $labels)];
+        if (null === $known && \count($this->keys) < self::MEMO_LIMIT) {
+            $this->keys[$lookup] = $keys;
+        }
+
+        return $keys;
     }
 }

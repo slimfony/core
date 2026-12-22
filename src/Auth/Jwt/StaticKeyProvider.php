@@ -11,10 +11,10 @@ use Firebase\JWT\Key;
  *
  * @api
  */
-final class StaticKeyProvider implements KeyProvider
+final readonly class StaticKeyProvider implements KeyProvider
 {
     /** @var array<string, Key> */
-    private readonly array $keys;
+    private array $keys;
 
     /**
      * @param array<string, Key> $keys by key id

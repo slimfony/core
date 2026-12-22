@@ -8,6 +8,7 @@ use Firebase\JWT\JWK;
 use Firebase\JWT\Key;
 use Psr\Log\LoggerInterface;
 use Slimfony\Core\Exception\ConfigurationException;
+use Uri\Rfc3986\Uri;
 
 /**
  * Keys from the identity provider's JWKS endpoint.
@@ -19,7 +20,7 @@ use Slimfony\Core\Exception\ConfigurationException;
  * - A worker that starts with nothing while another thread is fetching the first document waits for it (up to
  *   $coldStartWaitSeconds) instead of failing its first requests. warmUp() does this at boot.
  * - If the provider is unreachable the keys already loaded keep working (stale if error).
- * - Only https endpoints, a 3 second timeout and a 256 KiB size limit by default.
+ * - Only https endpoints (TLS 1.2 or newer, verified certificate), a 3 second timeout and a 256 KiB size limit by default.
  *
  * @api
  */
@@ -28,10 +29,6 @@ final class JwksKeyProvider implements KeyProvider
     private const int MAX_BYTES = 262_144;
     private const array DEFAULT_ALGORITHM_BY_KEY_TYPE = ['RSA' => 'RS256', 'EC' => 'ES256', 'OKP' => 'EdDSA'];
 
-    /** @var \Closure(string): string */
-    private readonly \Closure $fetch;
-    /** @var \Closure(): float */
-    private readonly \Closure $now;
     /** @var array<string, Key> parsed keys of this worker */
     private array $keys = [];
     private float $loadedAt = 0.0;
@@ -40,8 +37,8 @@ final class JwksKeyProvider implements KeyProvider
     private float $failedAt = -\INF; // when the provider last failed to answer: no new attempt for minRefetchSeconds
 
     /**
-     * @param (\Closure(string): string)|null $fetch returns the JWKS JSON document of a URI; defaults to a bounded HTTPS GET
-     * @param (\Closure(): float)|null        $now   seconds; defaults to microtime(true)
+     * @param \Closure(string): string $fetch returns the JWKS JSON document of a URI; defaults to a bounded HTTPS GET
+     * @param \Closure(): float        $now   seconds; defaults to microtime(true)
      */
     public function __construct(
         private readonly string $jwksUri,
@@ -50,19 +47,20 @@ final class JwksKeyProvider implements KeyProvider
         private int $minRefetchSeconds = 30 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('minRefetchSeconds must not be negative.'); },
         private readonly string $cachePrefix = '',
         private float $coldStartWaitSeconds = 3.0 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('coldStartWaitSeconds must not be negative.'); },
-        ?\Closure $fetch = null,
-        ?\Closure $now = null,
+        private readonly \Closure $fetch = self::download(...),
+        private readonly \Closure $now = static function (): float {
+            return microtime(true);
+        },
     ) {
+        $uri = Uri::parse($jwksUri);
+        if (null === $uri || 'https' !== $uri->getScheme() || \in_array($uri->getHost(), [null, ''], true)) {
+            throw new ConfigurationException('The JWKS URI must be an absolute https URI.');
+        }
         // the shared APCu document belongs to one provider: another service (or another provider) in the same process must not share it
         $this->keyspace = '' !== $cachePrefix ? $cachePrefix : 'slimfony_jwks_' . substr(hash('sha256', $jwksUri), 0, 12) . ':';
-        if (!str_starts_with($jwksUri, 'https://')) {
-            throw new ConfigurationException('The JWKS URI must use https.');
-        }
         if (!\extension_loaded('apcu') || !filter_var(\ini_get('apc.enabled'), \FILTER_VALIDATE_BOOLEAN)) {
             throw new ConfigurationException('JwksKeyProvider shares the keys through APCu: enable the apcu extension (apc.enabled=1).');
         }
-        $this->fetch = $fetch ?? self::download(...);
-        $this->now = $now ?? static fn(): float => microtime(true);
     }
 
     /**
@@ -93,12 +91,11 @@ final class JwksKeyProvider implements KeyProvider
     {
         $this->lastRefetchAt = $now;
         $shared = apcu_fetch($this->keyspace . 'doc');
-        $fresh = \is_array($shared) && \is_string($shared['json'] ?? null) && \is_float($shared['at'] ?? null)
-            && $now - $shared['at'] < ($force ? $this->minRefetchSeconds : $this->ttlSeconds);
+        $json = self::json($shared);
+        $at = \is_array($shared) ? ($shared['at'] ?? null) : null;
 
-        if ($fresh) {
-            /** @var array{json: string, at: float} $shared */
-            $this->adopt($shared['json'], $now);
+        if (null !== $json && \is_float($at) && $now - $at < ($force ? $this->minRefetchSeconds : $this->ttlSeconds)) {
+            $this->adopt($json, $now);
 
             return;
         }
@@ -110,35 +107,43 @@ final class JwksKeyProvider implements KeyProvider
         // one worker fetches, the others keep using what they have (no thundering herd on the provider)
         if (apcu_add($this->keyspace . 'lock', 1, 10)) {
             try {
-                $json = ($this->fetch)($this->jwksUri);
-                $this->adopt($json, $now);
-                apcu_store($this->keyspace . 'doc', ['json' => $json, 'at' => $now]);
+                $fetched = ($this->fetch)($this->jwksUri);
+                $this->adopt($fetched, $now);
+                apcu_store($this->keyspace . 'doc', ['json' => $fetched, 'at' => $now]);
             } catch (\Throwable $e) {
                 $this->failedAt = $now;
                 $this->logger?->warning('JWKS refresh failed, keeping the keys already loaded: {error}', ['error' => $e::class]);
-                if ([] === $this->keys && \is_array($shared) && \is_string($shared['json'] ?? null)) {
-                    $this->adopt($shared['json'], $now); // an expired document is better than none
+                if ([] === $this->keys && null !== $json) {
+                    $this->adopt($json, $now); // an expired document is better than none
                 }
             } finally {
                 apcu_delete($this->keyspace . 'lock');
             }
         } elseif ([] === $this->keys) {
-            $this->adoptWhenPublished($shared, $now);
+            $this->adoptWhenPublished($json, $now);
         }
     }
 
     /**
      * Another thread is fetching and this one has nothing: wait for the document (bounded), or take an expired one.
      */
-    private function adoptWhenPublished(mixed $shared, float $start): void
+    private function adoptWhenPublished(?string $json, float $start): void
     {
-        while (!(\is_array($shared) && \is_string($shared['json'] ?? null)) && ($this->now)() - $start < $this->coldStartWaitSeconds) {
+        while (null === $json && ($this->now)() - $start < $this->coldStartWaitSeconds) {
             usleep(20_000);
-            $shared = apcu_fetch($this->keyspace . 'doc');
+            $json = self::json(apcu_fetch($this->keyspace . 'doc'));
         }
-        if (\is_array($shared) && \is_string($shared['json'] ?? null)) {
-            $this->adopt($shared['json'], $start);
+        if (null !== $json) {
+            $this->adopt($json, $start);
         }
+    }
+
+    /** The JSON of the shared APCu entry, null when there is none (or it is not ours). */
+    private static function json(mixed $shared): ?string
+    {
+        $json = \is_array($shared) ? ($shared['json'] ?? null) : null;
+
+        return \is_string($json) ? $json : null;
     }
 
     private function adopt(string $json, float $now): void
@@ -173,11 +178,19 @@ final class JwksKeyProvider implements KeyProvider
         $this->loadedAt = $now;
     }
 
-    private static function download(string $uri): string
+    private static function download(string $uri): string // @phpstan-ignore method.unused (the default of $fetch)
     {
-        $context = stream_context_create(['http' => ['timeout' => 3, 'follow_location' => 0], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $body = @file_get_contents($uri, false, $context, 0, self::MAX_BYTES); // a failure is reported by the exception below, not by a PHP warning in the log
-
+        $context = stream_context_create([
+            'http' => ['timeout' => 3, 'follow_location' => 0],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'allow_self_signed' => false,
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ],
+            'stream' => ['error_mode' => \StreamErrorMode::Silent], // a failure is reported by the exception below, not by a PHP warning in the log
+        ]);
+        $body = file_get_contents($uri, false, $context, 0, self::MAX_BYTES);
         $status = http_get_last_response_headers()[0] ?? '';
 
         return false === $body || 1 !== preg_match('#^HTTP/\S+ 200\b#', $status) ? throw new \RuntimeException('JWKS download failed.') : $body;

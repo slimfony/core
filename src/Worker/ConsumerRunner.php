@@ -75,11 +75,8 @@ final class ConsumerRunner
         }
 
         pcntl_async_signals(true);
-        foreach (['SIGTERM', 'SIGINT'] as $name) { // by name: the constants exist only where pcntl does
-            $signal = \defined($name) ? \constant($name) : null;
-            if (\is_int($signal)) {
-                pcntl_signal($signal, $this->stop(...));
-            }
+        foreach ([\SIGTERM, \SIGINT] as $signal) { // defined wherever pcntl is
+            pcntl_signal($signal, $this->stop(...));
         }
     }
 }

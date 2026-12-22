@@ -10,7 +10,7 @@ namespace Slimfony\Core\Observability;
  *
  * @api
  */
-final class Gauge
+final readonly class Gauge
 {
     /**
      * @internal create gauges with MetricsRegistry::gauge()
@@ -18,9 +18,9 @@ final class Gauge
      * @param list<string> $labelNames
      */
     public function __construct(
-        private readonly Storage $storage,
-        private readonly string $name,
-        private readonly array $labelNames,
+        private Storage $storage,
+        private string $name,
+        private array $labelNames,
     ) {}
 
     /**
@@ -32,6 +32,6 @@ final class Gauge
             throw new \InvalidArgumentException(\sprintf('Gauge %s needs %d label value(s).', $this->name, \count($this->labelNames)));
         }
 
-        $this->storage->set(Keys::of(Keys::GAUGE, $this->name, $labelValues), $value);
+        $this->storage->set(Keys::of(Kind::Gauge, $this->name, Keys::labels($labelValues)), $value);
     }
 }

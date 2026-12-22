@@ -47,7 +47,7 @@ final class DeclaredDependenciesTest extends TestCase
         self::assertIsArray($composer);
         self::assertIsArray($composer['require'] ?? null);
 
-        return array_keys($composer['require']);
+        return array_map(strval(...), array_keys($composer['require']));
     }
 
     /**
@@ -59,7 +59,13 @@ final class DeclaredDependenciesTest extends TestCase
         self::assertIsArray($composer);
         self::assertIsArray($composer['suggest'] ?? null);
 
-        return array_keys($composer['suggest']);
+        return array_map(strval(...), array_keys($composer['suggest']));
+    }
+
+    /** A class of PHP itself (such as Uri\Rfc3986\Uri), which no package provides. */
+    private static function isBuiltIn(string $symbol): bool
+    {
+        return (class_exists($symbol, false) || interface_exists($symbol, false) || enum_exists($symbol, false)) && new \ReflectionClass($symbol)->isInternal();
     }
 
     public function testEverythingUnderSrcOnlyUsesDeclaredPackages(): void
@@ -76,7 +82,7 @@ final class DeclaredDependenciesTest extends TestCase
             }
             preg_match_all('/^use ([A-Za-z0-9_\\\\]+)/m', (string) file_get_contents($file->getPathname()), $matches);
             foreach ($matches[1] as $symbol) {
-                if (str_starts_with($symbol, 'Slimfony\\Core\\')) {
+                if (str_starts_with($symbol, 'Slimfony\\Core\\') || self::isBuiltIn($symbol)) {
                     continue;
                 }
                 $package = null;

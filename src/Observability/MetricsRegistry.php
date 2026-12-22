@@ -17,7 +17,7 @@ final class MetricsRegistry
     /** seconds; sub-millisecond resolution at the low end because the core aims at p95 < 1 ms */
     public const array DEFAULT_BUCKETS = [0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0];
 
-    /** @var array<string, array{type: string, help: string, labels: list<string>, buckets: list<float>}> */
+    /** @var array<string, array{type: 'counter'|'gauge'|'histogram', help: string, labels: list<string>, buckets: list<float>}> */
     private array $definitions = [];
 
     public function __construct(private readonly Storage $storage) {}
@@ -74,11 +74,10 @@ final class MetricsRegistry
             }
             $labels = 'L' . $parsed['labels'];
             match ($parsed['kind']) {
-                Keys::COUNTER => $samples['counter'][$parsed['name']][$labels] = $value,
-                Keys::GAUGE => $samples['gauge'][$parsed['name']][$labels] = $value,
-                Keys::BUCKET => $samples['bucket'][$parsed['name']][$labels][$parsed['bucket'] ?? 0] = $value,
-                Keys::SUM_MICROSECONDS => $samples['sum'][$parsed['name']][$labels] = $value,
-                default => null,
+                Kind::Counter => $samples['counter'][$parsed['name']][$labels] = $value,
+                Kind::Gauge => $samples['gauge'][$parsed['name']][$labels] = $value,
+                Kind::Bucket => $samples['bucket'][$parsed['name']][$labels][$parsed['bucket'] ?? 0] = $value,
+                Kind::SumMicroseconds => $samples['sum'][$parsed['name']][$labels] = $value,
             };
         }
 
@@ -118,8 +117,9 @@ final class MetricsRegistry
     }
 
     /**
-     * @param list<string> $labelNames
-     * @param list<float>  $buckets
+     * @param 'counter'|'gauge'|'histogram' $type
+     * @param list<string>                  $labelNames
+     * @param list<float>                   $buckets
      */
     private function define(string $name, string $type, string $help, array $labelNames, array $buckets): void
     {

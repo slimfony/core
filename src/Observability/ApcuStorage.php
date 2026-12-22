@@ -13,9 +13,9 @@ use Slimfony\Core\Exception\ConfigurationException;
  *
  * @api
  */
-final class ApcuStorage implements Storage
+final readonly class ApcuStorage implements Storage
 {
-    public function __construct(private readonly string $prefix = 'slimfony_metrics:')
+    public function __construct(private string $prefix = 'slimfony_metrics:')
     {
         if (!\extension_loaded('apcu') || !filter_var(\ini_get('apc.enabled'), \FILTER_VALIDATE_BOOLEAN)) {
             throw new ConfigurationException('ApcuStorage needs the apcu extension enabled (apc.enabled=1, and apc.enable_cli=1 for CLI).');

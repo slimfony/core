@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @api
  */
-final class MetricsController
+final readonly class MetricsController
 {
     private const int MIN_TOKEN_LENGTH = 16;
 
@@ -24,10 +24,10 @@ final class MetricsController
      * @param list<string> $allowedCidrs
      */
     public function __construct(
-        private readonly MetricsRegistry $registry,
+        private MetricsRegistry $registry,
         #[\SensitiveParameter]
-        private readonly ?string $bearerToken = null,
-        private readonly array $allowedCidrs = [],
+        private ?string $bearerToken = null,
+        private array $allowedCidrs = [],
     ) {
         if (null === $bearerToken && [] === $allowedCidrs) {
             throw new ConfigurationException('Refusing to expose /metrics unprotected: set a bearer token and/or allowed client IPs.');

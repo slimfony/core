@@ -54,7 +54,7 @@ final class TrustTest extends TestCase
         try {
             new CompilationCache($cache->path)->store(new ContainerCompiler(TestKernel::FIXTURES . '/Bad/secret_in_env.php', TestKernel::FIXTURES . '/Bad/empty_routes.php')->compile());
 
-            self::assertNotEmpty($cache->files());
+            self::assertNotSame([], $cache->files());
             foreach ($cache->files() as $file) {
                 self::assertStringNotContainsString('top-secret-value-123', (string) file_get_contents($file));
             }

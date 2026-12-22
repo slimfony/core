@@ -35,7 +35,7 @@ final class IdempotencyMiddleware implements MiddlewareInterface
 
     public function __construct(
         private readonly IdempotencyStore $store,
-        private readonly int $retryAfterSeconds = 1,
+        private int $retryAfterSeconds = 1 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('retryAfterSeconds must not be negative.'); },
     ) {}
 
     #[\Override]

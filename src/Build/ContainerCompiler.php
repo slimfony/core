@@ -21,11 +21,11 @@ use Symfony\Contracts\Service\ResetInterface;
  *
  * @internal
  */
-final class ContainerCompiler
+final readonly class ContainerCompiler
 {
     public function __construct(
-        private readonly string $servicesFile,
-        private readonly string $routesFile,
+        private string $servicesFile,
+        private string $routesFile,
     ) {}
 
     public function compile(): Compilation

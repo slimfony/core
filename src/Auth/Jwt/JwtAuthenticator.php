@@ -35,23 +35,21 @@ final class JwtAuthenticator implements Authenticator
 
     /** @var array<string, array{Principal, float}> verified tokens by the raw sha256 of the token: principal, reusable until */
     private array $verified = [];
-    /** @var \Closure(): float */
-    private readonly \Closure $now;
-
     /**
-     * @param (\Closure(): float)|null $now seconds; defaults to microtime(true)
+     * @param \Closure(): float $now seconds; defaults to microtime(true)
      */
     public function __construct(
         private readonly JwtConfiguration $configuration,
         private readonly KeyProvider $keys,
         private readonly ?LoggerInterface $logger = null,
         private int $cacheSeconds = 30 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('cacheSeconds must not be negative.'); },
-        ?\Closure $now = null,
+        private readonly \Closure $now = static function (): float {
+            return microtime(true);
+        },
     ) {
         if (!class_exists(JWT::class)) {
             throw new ConfigurationException('JwtAuthenticator needs the firebase/php-jwt package: composer require firebase/php-jwt');
         }
-        $this->now = $now ?? static fn(): float => microtime(true);
     }
 
     #[\Override]
@@ -96,7 +94,8 @@ final class JwtAuthenticator implements Authenticator
      */
     private function verify(string $token): ?array
     {
-        $head = json_decode(JWT::urlsafeB64Decode(explode('.', $token, 2)[0]), true, 4, \JSON_THROW_ON_ERROR);
+        $segments = explode('.', $token, 3);
+        $head = json_decode(JWT::urlsafeB64Decode($segments[0]), true, 4, \JSON_THROW_ON_ERROR);
         $algorithm = \is_array($head) ? ($head['alg'] ?? null) : null;
         $keyId = \is_array($head) ? ($head['kid'] ?? null) : null;
         if (!\is_string($algorithm) || !\in_array($algorithm, $this->configuration->algorithms, true) || !\is_string($keyId) || '' === $keyId) {
@@ -108,29 +107,30 @@ final class JwtAuthenticator implements Authenticator
             return null;
         }
 
-        return $this->decode($token, $key);
-    }
+        $this->verifySignatureAndTimes($token, $key);
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function decode(string $token, Key $key): array
-    {
-        $previous = JWT::$leeway; // the library keeps it in a static: set for this call only
-        JWT::$leeway = $this->configuration->leewaySeconds;
-        try {
-            $payload = JWT::decode($token, $key);
-        } finally {
-            JWT::$leeway = $previous;
-        }
-
-        $claims = json_decode((string) json_encode($payload), true, 32, \JSON_THROW_ON_ERROR);
+        // the payload the library has just verified, decoded once more as an array (cheaper than converting its object)
+        $claims = json_decode(JWT::urlsafeB64Decode($segments[1] ?? ''), true, 32, \JSON_THROW_ON_ERROR);
         if (!\is_array($claims)) {
             throw new \UnexpectedValueException('Claims are not an object.');
         }
 
         /** @var array<string, mixed> $claims */
         return $claims;
+    }
+
+    /**
+     * @throws \Throwable when the signature, `exp` or `nbf` do not hold
+     */
+    private function verifySignatureAndTimes(string $token, Key $key): void
+    {
+        $previous = JWT::$leeway; // the library keeps it in a static: set for this call only
+        JWT::$leeway = $this->configuration->leewaySeconds;
+        try {
+            JWT::decode($token, $key);
+        } finally {
+            JWT::$leeway = $previous;
+        }
     }
 
     private function remember(string $digest, Principal $principal, float $now, mixed $expires): void

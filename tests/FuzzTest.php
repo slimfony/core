@@ -14,6 +14,7 @@ use Slimfony\Core\Auth\Jwt\StaticKeyProvider;
 use Slimfony\Core\Config\Env;
 use Slimfony\Core\Exception\ConfigurationException;
 use Slimfony\Core\Observability\Keys;
+use Slimfony\Core\Observability\Kind;
 use Slimfony\Core\Tests\Support\JwtKeys;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -50,7 +51,7 @@ final class FuzzTest extends TestCase
             }
             $bucket = 0 === $case % 2 ? null : $random->getInt(0, 20);
 
-            $parsed = Keys::parse(Keys::of(Keys::BUCKET, 'metric_total', $labels, $bucket));
+            $parsed = Keys::parse(Keys::of(Kind::Bucket, 'metric_total', Keys::labels($labels), $bucket));
 
             self::assertNotNull($parsed, "case $case");
             self::assertSame(implode(',', array_map(rawurlencode(...), $labels)), $parsed['labels'], "case $case");
@@ -65,9 +66,8 @@ final class FuzzTest extends TestCase
             $key = self::junk($random, 60);
             $parsed = Keys::parse($key);
 
-            if (null !== $parsed) { // what was parsed is the start of what went in
-                self::assertStringStartsWith($parsed['kind'] . '|' . $parsed['name'] . '|' . $parsed['labels'], $key, "case $case");
-            }
+            // not ours, or what was parsed is the start of what went in
+            self::assertTrue(null === $parsed || str_starts_with($key, $parsed['kind']->value . '|' . $parsed['name'] . '|' . $parsed['labels']), "case $case");
         }
     }
 
@@ -79,7 +79,7 @@ final class FuzzTest extends TestCase
             $raw = $env->string('X');
 
             try {
-                $env->bool('X');
+                (void) $env->bool('X');
             } catch (ConfigurationException) { // refusing is an answer too
             }
             // an integer is accepted exactly when PHP's own filter accepts it

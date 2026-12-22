@@ -57,9 +57,11 @@ final class ProcessMetricsEndpointTest extends TestCase
 
     public function testServeReturnsImmediatelyWhenNobodyIsWaiting(): void
     {
+        $address = $this->endpoint->address();
+
         $this->endpoint->serve(); // would hang if it waited for a client
 
-        $this->addToAssertionCount(1);
+        self::assertSame($address, $this->endpoint->address(), 'still listening, nothing was answered');
     }
 
     public function testTheAddressListIsCheckedAgainstTheRealPeer(): void

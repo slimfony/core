@@ -22,21 +22,19 @@ use Symfony\Contracts\Service\ResetInterface;
 final class ConnectionLifecycle implements ResetInterface
 {
     private ?float $lastRequestEnd = null;
-    /** @var \Closure(): float */
-    private readonly \Closure $now;
 
     /**
-     * @param (\Closure(): float)|null $now seconds, monotonic-ish; defaults to microtime(true)
+     * @param \Closure(): float $now seconds, monotonic-ish; defaults to microtime(true)
      */
     public function __construct(
         private readonly Connection $connection,
         private readonly ?LoggerInterface $logger = null,
         private int $idleSeconds = 30 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('idleSeconds must not be negative.'); },
-        ?\Closure $now = null,
+        private readonly \Closure $now = static function (): float {
+            return microtime(true);
+        },
         private readonly ?Counter $leakedTransactions = null,
-    ) {
-        $this->now = $now ?? static fn(): float => microtime(true);
-    }
+    ) {}
 
     public function beginRequest(): void
     {

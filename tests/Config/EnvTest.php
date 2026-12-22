@@ -27,14 +27,14 @@ final class EnvTest extends TestCase
     {
         $this->expectException(ConfigurationException::class);
 
-        new Env(['X' => 'a', 'X_FILE' => '/irrelevant'])->get('X');
+        (void) new Env(['X' => 'a', 'X_FILE' => '/irrelevant'])->get('X');
     }
 
     public function testUnreadableSecretFileFailsLoudlyAtBoot(): void
     {
         $this->expectException(ConfigurationException::class);
 
-        new Env(['X_FILE' => '/nonexistent/secret'])->get('X');
+        (void) new Env(['X_FILE' => '/nonexistent/secret'])->get('X');
     }
 
     public function testTypedAccessIsStrictInsteadOfGuessing(): void

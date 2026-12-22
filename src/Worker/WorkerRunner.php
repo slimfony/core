@@ -28,12 +28,10 @@ final class WorkerRunner
 {
     /** @var \Closure(callable(): void): bool */
     private readonly \Closure $handleRequest;
-    /** @var \Closure(): Request */
-    private readonly \Closure $requestFactory;
 
     /**
      * @param (\Closure(callable(): void): bool)|null $handleRequest   defaults to frankenphp_handle_request
-     * @param (\Closure(): Request)|null              $requestFactory  defaults to Request::createFromGlobals
+     * @param \Closure(): Request                     $requestFactory  defaults to Request::createFromGlobals
      * @param int                                     $maxRequests     0 = unlimited
      * @param int                                     $maxMemoryBytes  0 = off
      * @param GarbageCollection                       $gc              what to do about PHP's cycle collector
@@ -42,13 +40,12 @@ final class WorkerRunner
         private readonly Kernel $kernel,
         private readonly ?LoggerInterface $logger = null,
         ?\Closure $handleRequest = null,
-        ?\Closure $requestFactory = null,
+        private readonly \Closure $requestFactory = Request::createFromGlobals(...),
         private int $maxRequests = 0 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('maxRequests must not be negative.'); },
         private int $maxMemoryBytes = 0 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('maxMemoryBytes must not be negative.'); },
         private readonly GarbageCollection $gc = new GarbageCollection(),
     ) {
         $this->handleRequest = $handleRequest ?? self::frankenphpOrOnce();
-        $this->requestFactory = $requestFactory ?? Request::createFromGlobals(...);
     }
 
     /**

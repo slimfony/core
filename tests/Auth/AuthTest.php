@@ -78,7 +78,7 @@ final class AuthTest extends TestCase
     {
         $authenticator = self::authenticator();
 
-        $this->kernel($authenticator)->handle(self::get('/open', 'alice-token'));
+        (void) $this->kernel($authenticator)->handle(self::get('/open', 'alice-token'));
 
         self::assertSame(0, $authenticator->calls);
     }
@@ -92,7 +92,7 @@ final class AuthTest extends TestCase
         }
 
         $this->expectException(ConfigurationException::class);
-        Principal::from(self::get('/me'));
+        (void) Principal::from(self::get('/me'));
     }
 
     public function testRoutingFailuresStillPassThroughTheMiddlewareChain(): void

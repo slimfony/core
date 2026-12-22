@@ -44,7 +44,7 @@ final class ConnectionFailureTest extends TestCase
 
         $this->expectException(ConnectionLost::class); // the outermost transaction owner decides, not the helper
         try {
-            $retry->read(static function () use ($attempts, $driverError): never {
+            (void) $retry->read(static function () use ($attempts, $driverError): never {
                 ++$attempts->n;
                 throw new ConnectionLost($driverError, null);
             });

@@ -42,11 +42,8 @@ final class Retry
     /** PostgreSQL reports every connect failure as 08006; the text tells a settings mistake from a server that is away */
     private const string CONNECT_REFUSED_FOR_GOOD = '/authentication failed|does not exist|no pg_hba\.conf entry|permission denied|invalid (?:password|authorization)|password (?:is )?required/i';
 
-    /** @var \Closure(int): void */
-    private readonly \Closure $sleep;
-
     /**
-     * @param (\Closure(int): void)|null $sleep   microseconds; defaults to usleep
+     * @param \Closure(int): void        $sleep   microseconds; defaults to usleep
      * @param Counter|null                $retries counts every retry that is actually made; it must declare exactly one
      *                                             label, whose value is REASON_CONNECTION_LOST, REASON_RETRYABLE or REASON_FAILOVER
      * @param Counter|null                $exhausted counts the operations that failed even after all attempts (same single label):
@@ -57,13 +54,11 @@ final class Retry
         private readonly Connection $connection,
         private readonly ?LoggerInterface $logger = null,
         private int $maxAttempts = 3 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('maxAttempts must be at least 1.'); },
-        ?\Closure $sleep = null,
+        private readonly \Closure $sleep = usleep(...),
         private readonly ?Counter $retries = null,
         private readonly ?Counter $exhausted = null,
         private int $backoffMicros = 20_000 { set => $value >= 1_000 ? $value : throw new \InvalidArgumentException('backoffMicros must be at least 1000.'); },
-    ) {
-        $this->sleep = $sleep ?? usleep(...);
-    }
+    ) {}
 
     /**
      * @template T
@@ -72,6 +67,7 @@ final class Retry
      *
      * @return T
      */
+    #[\NoDiscard]
     public function read(\Closure $work): mixed
     {
         return $this->attempt(fn(): mixed => $work($this->connection), true);

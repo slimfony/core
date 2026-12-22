@@ -16,9 +16,9 @@ use Symfony\Component\DependencyInjection\Dumper\PhpDumper;
  *
  * @internal
  */
-final class CompilationCache
+final readonly class CompilationCache
 {
-    public function __construct(private readonly string $directory) {}
+    public function __construct(private string $directory) {}
 
     public function store(Compilation $compilation): void
     {
@@ -26,12 +26,14 @@ final class CompilationCache
         if (!$container instanceof ContainerBuilder) {
             throw new BuildException('Only a freshly compiled container can be stored.');
         }
-        if (!is_dir($this->directory) && !@mkdir($this->directory, 0o755, true) && !is_dir($this->directory)) {
+        // a failure is reported by the exception, not by a PHP warning (another process may create the directory at the same moment)
+        $quiet = stream_context_create(['stream' => ['error_mode' => \StreamErrorMode::Silent]]);
+        if (!is_dir($this->directory) && !mkdir($this->directory, 0o755, true, $quiet) && !is_dir($this->directory)) {
             throw new BuildException(\sprintf('Cannot create cache directory "%s".', $this->directory));
         }
 
         $class = 'SlimfonyContainer' . bin2hex(random_bytes(6)); // unique: several caches may live in one process (tests)
-        $dumped = new PhpDumper($container)->dump(['class' => $class]);
+        $dumped = new PhpDumper($container)->dump(['class' => $class, 'debug' => false]); // no doc comments for opcache to keep
         if (!\is_string($dumped)) {
             throw new BuildException('Container dump did not produce a single file.');
         }
@@ -44,7 +46,7 @@ final class CompilationCache
         $files = glob($this->directory . '/SlimfonyContainer*');
         foreach (false === $files ? [] : $files as $file) { // what an earlier warmup left behind
             if (!str_starts_with(basename($file), $class) && is_file($file)) {
-                @unlink($file);
+                unlink($file, $quiet); // gone already (another warmup): nothing to do
             }
         }
     }

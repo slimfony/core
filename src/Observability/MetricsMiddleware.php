@@ -17,12 +17,12 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @api
  */
-final class MetricsMiddleware implements MiddlewareInterface
+final readonly class MetricsMiddleware implements MiddlewareInterface
 {
     private const array METHODS = ['GET' => true, 'HEAD' => true, 'POST' => true, 'PUT' => true, 'PATCH' => true, 'DELETE' => true, 'OPTIONS' => true];
 
-    private readonly Counter $requests;
-    private readonly Histogram $duration;
+    private Counter $requests;
+    private Histogram $duration;
 
     public function __construct(MetricsRegistry $registry)
     {

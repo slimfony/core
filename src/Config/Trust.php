@@ -6,6 +6,7 @@ namespace Slimfony\Core\Config;
 
 use Slimfony\Core\Exception\ConfigurationException;
 use Symfony\Component\HttpFoundation\Request;
+use Uri\Rfc3986\Uri;
 
 /**
  * Boot-time trust configuration. Secure default for proxies: nothing is trusted, X-Forwarded-* headers are ignored.
@@ -13,15 +14,16 @@ use Symfony\Component\HttpFoundation\Request;
  * set it where the service can be reached with a Host you did not choose.
  *
  *   TRUSTED_PROXIES  comma separated IPs/CIDRs of your ingress/load balancer (e.g. 10.0.0.0/8), or REMOTE_ADDR
- *   TRUSTED_HOSTS    comma separated exact host names (e.g. api.example.com); other Host headers get a 400; empty = any host
+ *   TRUSTED_HOSTS    comma separated exact host names (e.g. api.example.com); other Host headers get a 400; empty = any host.
+ *                    An entry that is not a host name (a scheme, a port, a path) is refused at boot.
  *
  * apply() is the one place that writes Symfony's static request state. Call it once, before the worker loop.
  *
  * @api
  */
-final class Trust
+final readonly class Trust
 {
-    public function __construct(private readonly Env $env) {}
+    public function __construct(private Env $env) {}
 
     public function apply(): void
     {
@@ -33,10 +35,17 @@ final class Trust
             self::list($this->env->get('TRUSTED_PROXIES')),
             Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO,
         );
-        Request::setTrustedHosts(array_map(
-            static fn(string $host): string => '^' . preg_quote($host) . '$',
-            self::list($this->env->get('TRUSTED_HOSTS')),
-        ));
+        Request::setTrustedHosts(array_map(self::hostPattern(...), self::list($this->env->get('TRUSTED_HOSTS'))));
+    }
+
+    /** An exact host name as Symfony's pattern; anything else (a scheme, a port, a path) would never match, so it fails at boot. */
+    private static function hostPattern(string $host): string
+    {
+        if (Uri::parse('//' . $host)?->getRawHost() !== $host) {
+            throw new ConfigurationException(\sprintf('TRUSTED_HOSTS: "%s" is not a host name (write api.example.com, without scheme, port or path).', $host));
+        }
+
+        return '^' . preg_quote($host) . '$';
     }
 
     /**
@@ -44,6 +53,12 @@ final class Trust
      */
     private static function list(?string $value): array
     {
-        return null === $value ? [] : array_values(array_filter(array_map('trim', explode(',', $value)), static fn(string $item): bool => '' !== $item));
+        return null === $value ? [] : (
+            $value
+            |> explode(',', ?)
+            |> array_map(trim(...), ?)
+            |> array_filter(?, static fn(string $item): bool => '' !== $item)
+            |> array_values(...)
+        );
     }
 }

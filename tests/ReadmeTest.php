@@ -40,7 +40,7 @@ final class ReadmeTest extends TestCase
             preg_match_all('/^```php\n(.*?)\n```$/ms', (string) file_get_contents($file), $matches);
             array_push($blocks, ...$matches[1]);
         }
-        self::assertNotEmpty($blocks, 'the README has no PHP samples');
+        self::assertNotSame([], $blocks, 'the README has no PHP samples');
 
         return $blocks;
     }
@@ -113,7 +113,7 @@ final class ReadmeTest extends TestCase
     {
         $readme = (string) file_get_contents(self::README);
         preg_match('/^\*\*Contents\*\*\n\n((?:- \[.*\n)+)/m', $readme, $list);
-        self::assertNotEmpty($list, 'the README has no contents list');
+        self::assertNotSame([], $list, 'the README has no contents list');
         preg_match_all('/^- \[(.+?)\]\(#(.+?)\)$/m', $list[1], $items, \PREG_SET_ORDER);
 
         preg_match_all('/^## (.+)$/m', $readme, $headings);

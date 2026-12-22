@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Slimfony\Core\Idempotency;
 
 use Doctrine\DBAL\Connection;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Keeps the keys in one table of the service's database (the DDL is TABLE_SQL; it runs on PostgreSQL and SQLite).
@@ -14,10 +15,12 @@ use Doctrine\DBAL\Connection;
  * - Every call is one statement of its own (no transaction of the caller is joined): an answer is kept only after the
  *   work is done. If the process dies between the two, the request runs again after the lock expires: for work that must
  *   never happen twice, the handler needs its own guard too (see Attributes::IDEMPOTENCY_KEY, a unique column).
+ * - A new key costs one statement (the claim, which also takes over an expired row); a repeated key one more, which
+ *   also reads the kept answer, so stored() right after begin() needs no query.
  *
  * @api
  */
-final class DbalIdempotencyStore implements IdempotencyStore
+final class DbalIdempotencyStore implements IdempotencyStore, ResetInterface
 {
     public const string TABLE_SQL = <<<'SQL'
         CREATE TABLE IF NOT EXISTS idempotency_keys (
@@ -31,65 +34,72 @@ final class DbalIdempotencyStore implements IdempotencyStore
         )
         SQL;
 
-    /** @var \Closure(): int */
-    private readonly \Closure $now;
+    /** claims the key, or takes over a row whose answer or claim has expired; affects no row while the key is in use */
+    private const string CLAIM_SQL = <<<'SQL'
+        INSERT INTO idempotency_keys (idempotency_key, fingerprint, state, created_at) VALUES (?, ?, 'working', ?)
+        ON CONFLICT (idempotency_key) DO UPDATE
+            SET fingerprint = excluded.fingerprint, state = 'working', response_status = NULL, response_body = NULL, content_type = NULL, created_at = excluded.created_at
+            WHERE (idempotency_keys.state = 'done' AND idempotency_keys.created_at < ?) OR (idempotency_keys.state = 'working' AND idempotency_keys.created_at < ?)
+        SQL;
 
     /** @var array<string, int> when this process claimed a key: only that claim is finished or released, not one that took it over */
     private array $claims = [];
 
+    /** @var array{string, StoredResponse}|null the answer begin() found for a key that said Done, until stored() takes it */
+    private ?array $found = null;
+
     /**
-     * @param (\Closure(): int)|null $now seconds; defaults to time()
+     * @param \Closure(): int $now seconds; defaults to time()
      */
     public function __construct(
         private readonly Connection $connection,
-        private readonly int $ttlSeconds = 86_400,
-        private readonly int $lockSeconds = 60,
-        ?\Closure $now = null,
-    ) {
-        $this->now = $now ?? time(...);
-    }
+        private int $ttlSeconds = 86_400 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('ttlSeconds must be at least 1.'); },
+        private int $lockSeconds = 60 { set => $value >= 1 ? $value : throw new \InvalidArgumentException('lockSeconds must be at least 1.'); },
+        private readonly \Closure $now = time(...),
+    ) {}
 
     #[\Override]
     public function begin(string $key, string $fingerprint): Outcome
     {
+        $this->found = null;
         $now = ($this->now)();
-        $this->connection->executeStatement(
-            "DELETE FROM idempotency_keys WHERE idempotency_key = ? AND ((state = 'done' AND created_at < ?) OR (state = 'working' AND created_at < ?))",
-            [$key, $now - $this->ttlSeconds, $now - $this->lockSeconds],
-        );
-
-        $claimed = $this->connection->executeStatement(
-            "INSERT INTO idempotency_keys (idempotency_key, fingerprint, state, created_at) VALUES (?, ?, 'working', ?) ON CONFLICT (idempotency_key) DO NOTHING",
-            [$key, $fingerprint, $now],
-        );
-        if (1 === $claimed) {
+        if (1 === $this->connection->executeStatement(self::CLAIM_SQL, [$key, $fingerprint, $now, $now - $this->ttlSeconds, $now - $this->lockSeconds])) {
             $this->claims[$key] = $now;
 
             return Outcome::Fresh;
         }
 
-        $row = $this->connection->fetchAssociative('SELECT fingerprint, state FROM idempotency_keys WHERE idempotency_key = ?', [$key]);
+        $row = $this->connection->fetchAssociative('SELECT fingerprint, state, response_status, response_body, content_type FROM idempotency_keys WHERE idempotency_key = ?', [$key]);
         if (false === $row) {
-            return Outcome::InProgress; // removed between our two statements: the client asks again in a moment
+            return Outcome::InProgress; // released between our two statements: the client asks again in a moment
+        }
+        if ($row['fingerprint'] !== $fingerprint) {
+            return Outcome::Mismatch;
+        }
+        if ('done' !== $row['state']) {
+            return Outcome::InProgress;
         }
 
-        return match (true) {
-            $row['fingerprint'] !== $fingerprint => Outcome::Mismatch,
-            'done' === $row['state'] => Outcome::Done,
-            default => Outcome::InProgress,
-        };
+        $response = self::response($row);
+        if (null !== $response) {
+            $this->found = [$key, $response];
+        }
+
+        return Outcome::Done;
     }
 
     #[\Override]
     public function stored(string $key): ?StoredResponse
     {
-        $row = $this->connection->fetchAssociative("SELECT response_status, response_body, content_type FROM idempotency_keys WHERE idempotency_key = ? AND state = 'done'", [$key]);
-        if (false === $row || !is_numeric($row['response_status'] ?? null) || !\is_string($row['response_body'] ?? null) || !\is_string($row['content_type'] ?? null)) {
-            return null;
+        $found = $this->found;
+        $this->found = null;
+        if (null !== $found && $found[0] === $key) {
+            return $found[1];
         }
-        $body = base64_decode($row['response_body'], true);
 
-        return false === $body ? null : new StoredResponse((int) $row['response_status'], $body, $row['content_type']);
+        $row = $this->connection->fetchAssociative("SELECT response_status, response_body, content_type FROM idempotency_keys WHERE idempotency_key = ? AND state = 'done'", [$key]);
+
+        return false === $row ? null : self::response($row);
     }
 
     #[\Override]
@@ -112,5 +122,29 @@ final class DbalIdempotencyStore implements IdempotencyStore
             'DELETE FROM idempotency_keys WHERE idempotency_key = ?' . (null === $claimedAt ? '' : " AND state = 'working' AND created_at = ?"),
             [$key, ...(null === $claimedAt ? [] : [$claimedAt])],
         );
+    }
+
+    /** Nothing of one request is kept for the next: an answer begin() found, a claim that was neither finished nor released. */
+    #[\Override]
+    public function reset(): void
+    {
+        $this->found = null;
+        $this->claims = [];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function response(array $row): ?StoredResponse
+    {
+        $status = $row['response_status'] ?? null;
+        $body = $row['response_body'] ?? null;
+        $contentType = $row['content_type'] ?? null;
+        if (!is_numeric($status) || !\is_string($body) || !\is_string($contentType)) {
+            return null;
+        }
+        $decoded = base64_decode($body, true);
+
+        return false === $decoded ? null : new StoredResponse((int) $status, $decoded, $contentType);
     }
 }

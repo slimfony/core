@@ -13,9 +13,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @api
  */
-final class ConnectionLifecycleMiddleware implements MiddlewareInterface
+final readonly class ConnectionLifecycleMiddleware implements MiddlewareInterface
 {
-    public function __construct(private readonly ConnectionLifecycle $lifecycle) {}
+    public function __construct(private ConnectionLifecycle $lifecycle) {}
 
     #[\Override]
     public function process(Request $request, \Closure $next): Response

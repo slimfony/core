@@ -54,7 +54,7 @@ final class LatencyBenchmark
 
         $start = hrtime(true);
         $response = $this->kernel->handle($request);
-        $elapsed = hrtime(true) - $start;
+        $elapsed = (int) (hrtime(true) - $start);
 
         $this->kernel->reset(); // as the worker does after every request (not timed)
         if ($response->getStatusCode() !== $expectedStatus) {

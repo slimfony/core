@@ -31,14 +31,16 @@ final class MetricsControllerTest extends TestCase
 
     public function testItRefusesToExistUnprotectedOrWithAWeakToken(): void
     {
+        $refused = 0;
         foreach ([[null, []], ['short', []]] as [$token, $cidrs]) {
             try {
                 new MetricsController(self::registry(), $token, $cidrs);
                 self::fail('A /metrics endpoint without real protection must not be constructible.');
             } catch (ConfigurationException) {
+                ++$refused;
             }
         }
-        $this->addToAssertionCount(1);
+        self::assertSame(2, $refused);
     }
 
     public function testServesTheMetricsToTheRightBearerTokenOrAllowedIp(): void

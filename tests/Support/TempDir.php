@@ -8,9 +8,9 @@ namespace Slimfony\Core\Tests\Support;
  * A unique temporary directory path that is removed (with its files) when the object goes away,
  * so tests need no tearDown boilerplate. The directory itself is created by whoever writes into it.
  */
-final class TempDir
+final readonly class TempDir
 {
-    public readonly string $path;
+    public string $path;
 
     public function __construct()
     {

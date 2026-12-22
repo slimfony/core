@@ -14,18 +14,19 @@ use Slimfony\Core\Exception\ConfigurationException;
  *
  * @api
  */
-final class Env
+final readonly class Env
 {
     /**
      * @param array<string, string> $vars
      */
-    public function __construct(private readonly array $vars) {}
+    public function __construct(private array $vars) {}
 
     public static function fromGlobals(): self
     {
         return new self(getenv());
     }
 
+    #[\NoDiscard]
     public function get(string $name, ?string $default = null): ?string
     {
         $file = $this->vars[$name . '_FILE'] ?? null;
@@ -36,7 +37,7 @@ final class Env
             throw new ConfigurationException(\sprintf('Set either %1$s or %1$s_FILE, not both.', $name));
         }
 
-        $content = is_file($file) && is_readable($file) ? file_get_contents($file) : false;
+        $content = !str_contains($file, "\0") && is_file($file) && is_readable($file) ? file_get_contents($file) : false; // a NUL byte: is_file() would throw a ValueError
         if (false === $content) {
             throw new ConfigurationException(\sprintf('%s_FILE points to an unreadable file.', $name));
         }
@@ -44,11 +45,13 @@ final class Env
         return rtrim($content, "\r\n");
     }
 
+    #[\NoDiscard]
     public function string(string $name, ?string $default = null): string
     {
         return $this->get($name, $default) ?? throw new ConfigurationException(\sprintf('Missing required environment variable %s.', $name));
     }
 
+    #[\NoDiscard]
     public function int(string $name, ?int $default = null): int
     {
         $raw = $this->get($name);
@@ -61,6 +64,7 @@ final class Env
         return \is_int($value) ? $value : throw new ConfigurationException(\sprintf('%s must be an integer.', $name));
     }
 
+    #[\NoDiscard]
     public function bool(string $name, bool $default = false): bool
     {
         $raw = $this->get($name);

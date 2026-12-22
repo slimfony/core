@@ -73,7 +73,7 @@ final class ConsumerRunnerTest extends TestCase
 
         new ConsumerRunner($kernel, $logger)->run(static function () use ($kernel, $handled): bool {
             ++$handled->n;
-            $kernel->handle(Request::create('/broken')); // initializes a service whose reset() throws
+            (void) $kernel->handle(Request::create('/broken')); // initializes a service whose reset() throws
 
             return true;
         });

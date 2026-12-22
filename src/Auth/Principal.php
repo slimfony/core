@@ -34,6 +34,7 @@ final readonly class Principal
      *
      * @throws ConfigurationException on a public route, or when AuthMiddleware is not in the chain
      */
+    #[\NoDiscard]
     public static function from(Request $request): self
     {
         $principal = $request->attributes->get(Attributes::PRINCIPAL);

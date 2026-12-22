@@ -19,9 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @api
  */
-final class AuthMiddleware implements MiddlewareInterface
+final readonly class AuthMiddleware implements MiddlewareInterface
 {
-    public function __construct(private readonly Authenticator $authenticator) {}
+    public function __construct(private Authenticator $authenticator) {}
 
     #[\Override]
     public function process(Request $request, \Closure $next): Response

@@ -5,6 +5,7 @@ slimfony/core follows [Semantic Versioning](https://semver.org). A breaking chan
 ## What is covered
 
 - **The classes marked `@api`** in `src/`: their public constructors, methods, properties and constants. Constructor parameters are called by name in practice (`new Retry($connection, maxAttempts: 5)`), so **the names of parameters are part of the API**; adding a parameter at the end, with a default, is not a break.
+- **`#[\NoDiscard]`** on a method (`Kernel::handle()`, `Retry::read()`, `Principal::from()`, the getters of `Env`) means its result is the reason to call it: PHP warns when a caller drops it. Where dropping it is deliberate (a test that only expects an exception), write `(void) $env->string('X');`. Adding the attribute to a method is not counted as a break; removing it is not either.
 - **The contracts that are not classes:**
   - the *metrics the core creates itself*: `http_requests_total{method,route,status}` and `http_request_duration_seconds{method,route}` (the other counters, such as the retry counters, are made and named by you; the core only fixes their label: its values are `Retry::REASON_*`);
   - the *fields of a log line* (`ts`, `level`, `message`, `context`, `request_id`, `trace_id`, `span_id`);
@@ -31,9 +32,11 @@ Something that is going to be removed is first marked `@deprecated` (with what t
 
 | | |
 |---|---|
-| PHP | 8.4 and 8.5 (both run in CI). A PHP version is dropped in a minor release when it reaches its end of life; the CHANGELOG announces it one minor version ahead. |
-| Symfony components | `^8.1` (`http-foundation`, `routing`, `dependency-injection`). |
-| Doctrine DBAL | `^4.5`; PostgreSQL is the database the retries and the failover handling are written and tested for. |
-| FrankenPHP | worker mode and classic mode; the demo runs 1.13. |
+| PHP | 8.6 (CI runs it with the highest and the lowest versions of the dependencies that composer.json allows). |
+| Symfony components | `^8.2` (`http-foundation`, `routing`, `dependency-injection`). |
+| Doctrine DBAL | `^4.6`; PostgreSQL is the database the retries and the failover handling are written and tested for. |
+| FrankenPHP | worker mode and classic mode, 1.14 with PHP 8.6 (the smoke test in CI). |
+
+Raising a minimum (a newer PHP, a new major or minor of a dependency that the code starts to need) is a new major version of the core, with the reasons in the CHANGELOG and what to do in UPGRADE.md. Within a major version the minimums stay where they are.
 
 Security fixes go to the latest release. See [SECURITY.md](SECURITY.md) for how to report a vulnerability.

@@ -2,7 +2,7 @@
 
 Read [GUIDELINES.md](GUIDELINES.md) before changing anything. Section 6 (Definition of done) is binding for every change, including yours as an AI assistant.
 
-- PHP 8.4+. Every package at its latest stable release: check `composer outdated`, never rely on memory.
+- PHP 8.6+. Every package at its latest stable release: check `composer outdated`, never rely on memory.
 - Run `composer ci` before every commit and check its **exit code**. Commit small and often on `main` (trunk-based while the foundation is built), push, and confirm the GitHub Actions run is green.
 - `plan.md` and `docs/` are local and gitignored: never commit them.
 - New code follows the style in GUIDELINES.md (final, `@api`/`@internal`, typed constants, `#[\Override]`, property hooks for validated settings, injected instances instead of statics, errors from the `SlimfonyException` hierarchy). `tests/ArchitectureTest.php` enforces most of it.

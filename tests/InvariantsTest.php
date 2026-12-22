@@ -10,7 +10,10 @@ use Slimfony\Core\Database\ConnectionLifecycle;
 use Slimfony\Core\Database\Retry;
 use Slimfony\Core\Exception\HttpException;
 use Slimfony\Core\Http\BodySizeLimitMiddleware;
+use Slimfony\Core\Idempotency\DbalIdempotencyStore;
+use Slimfony\Core\Idempotency\IdempotencyMiddleware;
 use Slimfony\Core\Kernel;
+use Slimfony\Core\Tests\Support\NullIdempotencyStore;
 use Slimfony\Core\Tests\Support\TestDb;
 use Slimfony\Core\Worker\WorkerRunner;
 
@@ -41,5 +44,8 @@ final class InvariantsTest extends TestCase
         yield 'negative max requests' => [static fn(): object => new WorkerRunner($kernel(), maxRequests: -1)];
         yield 'negative memory limit' => [static fn(): object => new WorkerRunner($kernel(), maxMemoryBytes: -1)];
         yield 'a success status as an error' => [static fn(): object => new HttpException(200)];
+        yield 'an idempotency claim that expires at once' => [static fn(): object => new DbalIdempotencyStore(TestDb::connection(), lockSeconds: 0)];
+        yield 'an idempotency answer kept for no time' => [static fn(): object => new DbalIdempotencyStore(TestDb::connection(), ttlSeconds: 0)];
+        yield 'a negative Retry-After' => [static fn(): object => new IdempotencyMiddleware(new NullIdempotencyStore(), retryAfterSeconds: -1)];
     }
 }

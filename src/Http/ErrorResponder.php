@@ -18,11 +18,11 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
  *
  * @internal
  */
-final class ErrorResponder
+final readonly class ErrorResponder
 {
     public function __construct(
-        private readonly bool $debug = false,
-        private readonly ?LoggerInterface $logger = null,
+        private bool $debug = false,
+        private ?LoggerInterface $logger = null,
     ) {}
 
     public function respond(Request $request, \Throwable $e): Response

@@ -2,6 +2,34 @@
 
 Each section lists what a change from the previous version asks of your code. The reasons and the other changes are in the [CHANGELOG](CHANGELOG.md).
 
+## 1.x to 2.0
+
+**Requirements.** PHP 8.6 (no other version), Symfony components `^8.2`, Doctrine DBAL `^4.6`. Run `composer update` in the service; nothing else is needed for the dependencies. Run `slimfony warmup` again (the dumped container changes).
+
+**Signatures.**
+
+- **The default closures of the clock and the other test seams are real defaults now**, not `null`: `now` of `JwtAuthenticator`, `JwksKeyProvider`, `ConnectionLifecycle`, `ReadinessController` and `DbalIdempotencyStore`, `sleep` of `Retry`, `fetch` of `JwksKeyProvider`, and `requestFactory` of `WorkerRunner`. Their type is `\Closure` instead of `?\Closure`: leave the argument out instead of passing `null`.
+
+  ```
+  // before
+  new Retry($connection, sleep: null);
+  // after
+  new Retry($connection);
+  ```
+
+- **`#[\NoDiscard]` on `Kernel::handle()`, `Retry::read()`, `Principal::from()` and `Env::get()`, `string()`, `int()`, `bool()`**: PHP warns (`E_WARNING`) when the result is dropped. Use it, or write `(void)` in front of the call where dropping it is deliberate. `Retry::transactional()` has no such mark: work that only writes returns nothing.
+- **Classes whose state is fixed when they are built are `readonly` classes**: `Kernel`, `Env`, `Trust`, `AuthMiddleware`, `StaticKeyProvider`, `RequestIdMiddleware`, `ConnectionLifecycleMiddleware`, `DatabaseReadinessCheck`, `MetricsController`, `MetricsMiddleware`, `ApcuStorage`, `Gauge`. They were final already; nothing changes for code that uses them.
+- **`DbalIdempotencyStore` implements `ResetInterface`** (the kernel resets it after every request without a tag), and `ttlSeconds` and `lockSeconds` must be at least 1. `IdempotencyMiddleware`'s `retryAfterSeconds` must not be negative. Nonsense fails when the object is built.
+
+**Behaviour.**
+
+- **`JwksKeyProvider` parses its URI** (RFC 3986): it must be an absolute `https` URI with a host (`HTTPS://` is accepted now, `https:///path` is refused), and the download insists on TLS 1.2 or newer with a verified certificate.
+- **A `TRUSTED_HOSTS` entry that is not a host name** (`https://api.example.com`, `api.example.com:443`, `api.example.com/x`) is refused by `Trust::apply()` with a `ConfigurationException`. Such an entry never matched a `Host` header, so every request was answered `400`.
+- **`Env` refuses a `NAME_FILE` path that contains a NUL byte** with a `ConfigurationException` (PHP 8.6 would throw a `ValueError` from the file check).
+- **The `Kernel` resolves the `StateResetter` when it is built**, so a container without it fails at boot instead of at the first `reset()` (a container compiled by the core always has it).
+- **`JwtAuthenticator` decodes the claims from the verified token** instead of converting the library's object: a numeric claim beyond the 64-bit integer range is a float in `Principal::$claims` (it was a string).
+- **`DbalIdempotencyStore` claims a key in one statement** (an `INSERT ... ON CONFLICT ... DO UPDATE ... WHERE` that also takes over an expired answer or claim) and reads a kept answer together with the state. The table stays the same; a custom `IdempotencyStore` is not affected.
+
 ## 0.7 to 1.0
 
 Nothing breaks. What behaves differently:

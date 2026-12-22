@@ -12,9 +12,9 @@ use Doctrine\DBAL\Connection;
  *
  * @api
  */
-final class DatabaseReadinessCheck implements ReadinessCheck
+final readonly class DatabaseReadinessCheck implements ReadinessCheck
 {
-    public function __construct(private readonly Connection $connection) {}
+    public function __construct(private Connection $connection) {}
 
     #[\Override]
     public function name(): string

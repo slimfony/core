@@ -214,7 +214,7 @@ final class RetryTest extends TestCase
         });
 
         try {
-            $retry->read(static fn(Connection $c): mixed => $c->fetchOne('SELECT 1'));
+            (void) $retry->read(static fn(Connection $c): mixed => $c->fetchOne('SELECT 1'));
             self::fail('the password is wrong');
         } catch (\Doctrine\DBAL\Exception\ConnectionException) {
         }

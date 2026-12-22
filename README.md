@@ -5,14 +5,14 @@
 [![Packagist](https://img.shields.io/packagist/v/slimfony/core.svg)](https://packagist.org/packages/slimfony/core)
 [![CI](https://github.com/slimfony/core/actions/workflows/ci.yml/badge.svg)](https://github.com/slimfony/core/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/slimfony/core/graph/badge.svg)](https://codecov.io/gh/slimfony/core)
-[![PHP](https://img.shields.io/badge/PHP-8.4%2B-777BB4?logo=php&logoColor=white)](composer.json)
-[![Symfony](https://img.shields.io/badge/Symfony-8.1-000000?logo=symfony&logoColor=white)](https://symfony.com/releases/8.1)
+[![PHP](https://img.shields.io/badge/PHP-8.6-777BB4?logo=php&logoColor=white)](composer.json)
+[![Symfony](https://img.shields.io/badge/Symfony-8.2-000000?logo=symfony&logoColor=white)](https://symfony.com/releases/8.2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Anthropic CVP](https://img.shields.io/badge/Anthropic_CVP-Defense_Access_Verified-D97757?style=flat-square&logo=anthropic&logoColor=white)
 
 A small, strict core for PHP microservices on **FrankenPHP worker mode**. It is built from a few Symfony components, compiled once at build time, and keeps no state between requests.
 
-> **Status:** v1.0.6. What is covered by SemVer (the `@api` classes and the contracts that are not classes) is in [STABILITY.md](STABILITY.md); a breaking change to it is a new major version, and [UPGRADE.md](UPGRADE.md) says what each version asks of your code.
+> **Status:** v2.0.0 (PHP 8.6, Symfony 8.2). What is covered by SemVer (the `@api` classes and the contracts that are not classes) is in [STABILITY.md](STABILITY.md); a breaking change to it is a new major version, and [UPGRADE.md](UPGRADE.md) says what each version asks of your code.
 
 **Contents**
 
@@ -30,7 +30,7 @@ A small, strict core for PHP microservices on **FrankenPHP worker mode**. It is 
 ## Why
 
 - **Fast:** nothing is computed per request that can be done at build or boot (container, router, middleware chain).
-- **Small:** no YAML, no event dispatcher, no polyfills, PHP 8.4+. Runtime dependencies: `http-foundation`, `routing`, `dependency-injection`, `doctrine/dbal`, `psr/log`. JWT verification additionally uses `firebase/php-jwt`, only when you use it.
+- **Small:** no YAML, no event dispatcher, no polyfills, PHP 8.6 and Symfony 8.2. Runtime dependencies: `http-foundation`, `routing`, `dependency-injection`, `doctrine/dbal`, `psr/log`. JWT verification additionally uses `firebase/php-jwt`, only when you use it.
 - **Secure by default:** no leaked errors, validated request ids, security headers, body size limit, nothing trusted until configured.
 - **Worker-safe:** services are reset after every request; if a reset fails the worker stops.
 
@@ -59,7 +59,7 @@ Install it into your service:
 composer require slimfony/core
 ```
 
-The core replaces the polyfill packages that PHP 8.4 makes redundant (`ctype`, `mbstring`, `php80`, `php81`, `php84`), so your service gets a slim `vendor/` without doing anything; do not add a `replace` block for them yourself.
+It needs PHP 8.6 (with the `ctype` and `mbstring` extensions; `apcu` for the default metrics storage) and installs Symfony 8.2 components and Doctrine DBAL 4.6 or newer. The core replaces the polyfill packages that PHP 8.6 makes redundant (`ctype`, `mbstring`, `php80` to `php86`), so your service gets a slim `vendor/` without doing anything; do not add a `replace` block for them yourself.
 
 Map your application namespace in the service's `composer.json`:
 
@@ -247,6 +247,7 @@ Other environments, p95 in microseconds:
 |---|---:|---:|---:|
 | Faster CI runner (Linux, PHP 8.4, opcache and JIT) | 18.5 | 21.2 | 20.7 |
 | Windows 11 development machine (PHP 8.4, opcache and JIT) | 34.6 | 40.2 | 40.2 |
+| Docker on that machine (Linux container, PHP 8.6, opcache and JIT) | 15.8 | 16.8 | 20.7 |
 
 The same scenarios without opcache (the CLI default) are two to three times slower. Runner hardware varies, which is why the CI guard sits at 250 µs, ten times the usual result. These numbers are the overhead of the core, not an end-to-end throughput claim; end-to-end load tests with k6 belong to the demo.
 ## Roadmap
@@ -256,11 +257,11 @@ The same scenarios without opcache (the CLI default) are two to three times slow
 ## Development
 
 ```
-composer ci       # phpunit + phpstan (max) + php-cs-fixer
+composer ci       # composer validate --strict + phpunit + phpstan (max, bleeding edge) + php-cs-fixer
 composer bench    # per-request latency of the core (needs APCu with apc.enable_cli=1)
 ```
 
-The code rules are enforced by the tests; see [GUIDELINES.md](GUIDELINES.md), and [CONTRIBUTING.md](CONTRIBUTING.md) for how to make a change. The code samples in this README are executed by `tests/ReadmeTest.php`, so they cannot rot.
+The code rules are enforced by the tests; see [GUIDELINES.md](GUIDELINES.md), and [CONTRIBUTING.md](CONTRIBUTING.md) for how to make a change (and how to run the checks in a PHP 8.6 container on a machine with an older PHP). The code samples in this README are executed by `tests/ReadmeTest.php`, so they cannot rot.
 
 ## License
 

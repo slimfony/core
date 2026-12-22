@@ -17,24 +17,22 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ReadinessController
 {
-    /** @var \Closure(): float */
-    private readonly \Closure $now;
     /** @var list<string>|null failed check names of the last run */
     private ?array $lastFailed = null;
     private float $lastRunAt = 0.0;
 
     /**
      * @param list<ReadinessCheck>     $checks
-     * @param (\Closure(): float)|null $now    seconds; defaults to microtime(true)
+     * @param \Closure(): float        $now    seconds; defaults to microtime(true)
      */
     public function __construct(
         private readonly array $checks,
         private readonly ?LoggerInterface $logger = null,
         private int $cacheSeconds = 2 { set => $value >= 0 ? $value : throw new \InvalidArgumentException('cacheSeconds must not be negative.'); },
-        ?\Closure $now = null,
-    ) {
-        $this->now = $now ?? static fn(): float => microtime(true);
-    }
+        private readonly \Closure $now = static function (): float {
+            return microtime(true);
+        },
+    ) {}
 
     public function __invoke(Request $request): Response
     {

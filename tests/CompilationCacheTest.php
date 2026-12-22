@@ -58,7 +58,7 @@ final class CompilationCacheTest extends TestCase
         $cache = new TempDir();
         $store = new CompilationCache($cache->path);
 
-        foreach (range(1, 3) as $ignored) {
+        for ($warmup = 0; $warmup < 3; ++$warmup) {
             $store->store(new ContainerCompiler(TestKernel::FIXTURES . '/services.php', TestKernel::FIXTURES . '/routes.php')->compile());
         }
 

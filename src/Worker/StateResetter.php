@@ -11,12 +11,12 @@ use Symfony\Contracts\Service\ResetInterface;
  *
  * @internal
  */
-final class StateResetter
+final readonly class StateResetter
 {
     /**
      * @param iterable<ResetInterface> $services only already-initialized services
      */
-    public function __construct(private readonly iterable $services) {}
+    public function __construct(private iterable $services) {}
 
     public function reset(): void
     {

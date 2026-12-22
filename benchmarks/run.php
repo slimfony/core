@@ -80,7 +80,7 @@ $report = sprintf(
     ZEND_THREAD_SAFE ? 'ZTS' : 'NTS',
     $opcacheOn ? 'on' : 'OFF (numbers are pessimistic)',
     $jitOn ? 'on' : 'off',
-    phpversion('apcu'),
+    (string) phpversion('apcu'),
     php_uname('s') . ' ' . php_uname('r') . ' ' . php_uname('m'),
 ) . "| Scenario | Requests | p50 µs | p95 µs | p99 µs | max µs |\n|---|---:|---:|---:|---:|---:|\n"
     . implode("\n", array_map(static fn(LatencyResult $r): string => $r->markdownRow(), $results)) . "\n";

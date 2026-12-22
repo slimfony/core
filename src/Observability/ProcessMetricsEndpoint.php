@@ -33,7 +33,10 @@ final class ProcessMetricsEndpoint
         string $address,
         private readonly MetricsController $controller,
     ) {
-        $server = @stream_socket_server($address, $code, $message);
+        // Silent: accept() on this server reports "no client waiting" by its return value, not by a warning per call.
+        // Creating the socket reports through the socket layer, which the stream error API does not cover: the one @ left.
+        $quiet = stream_context_create(['stream' => ['error_mode' => \StreamErrorMode::Silent]]);
+        $server = @stream_socket_server($address, $code, $message, \STREAM_SERVER_BIND | \STREAM_SERVER_LISTEN, $quiet);
         if (false === $server) {
             throw new ConfigurationException(\sprintf('The metrics endpoint cannot listen on %s: %s', $address, $message));
         }
@@ -49,7 +52,7 @@ final class ProcessMetricsEndpoint
 
     public function serve(): void
     {
-        $connection = @stream_socket_accept($this->server, 0);
+        $connection = stream_socket_accept($this->server, 0);
         if (false === $connection) {
             return;
         }

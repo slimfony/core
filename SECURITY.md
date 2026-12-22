@@ -6,10 +6,10 @@ Report vulnerabilities privately via GitHub Security Advisories ("Report a vulne
 
 ## Supported versions
 
-| Version | Security fixes |
-|---|---|
-| the latest release | yes |
-| older releases | no: upgrade (see [UPGRADE.md](UPGRADE.md)) |
+| Version | PHP | Security fixes |
+|---|---|---|
+| 2.x (the latest release) | 8.6 | yes |
+| 1.x | 8.4, 8.5 | no: upgrade (see [UPGRADE.md](UPGRADE.md)) |
 
 Only the latest release is supported. [STABILITY.md](STABILITY.md) lists the PHP, Symfony and Doctrine versions that are supported.
 

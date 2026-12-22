@@ -78,9 +78,10 @@ final class WorkerRunnerTest extends TestCase
 
         try {
             $runner = new WorkerRunner(TestKernel::create(), requestFactory: static fn(): Request => Request::create('/count'));
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('something else is wrong');
             $runner->run();
+            self::fail('An exception that does not mean "classic mode" must come out of the worker.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('something else is wrong', $e->getMessage());
         } finally {
             unset($GLOBALS['slimfony_frankenphp_stub_message']);
         }
