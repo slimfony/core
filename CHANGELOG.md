@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-22
+
 ### Fixed
 - **A Kernel that compiles at boot resolves `%env()%` placeholders.** Without a warmed cache (or with the debug fallback) the container is used as it is, and the placeholders stayed text: a service configured with `%env(METRICS_TOKEN)%` got the placeholder instead of the value (so `/metrics` answered 401). The `warmup` path was not affected: the dumped container reads the environment when the service is built.
 
@@ -211,7 +213,8 @@ First tagged release: the foundation of the core. Pre-1.0: only classes marked `
 - Quality gates: PHPStan level max, php-cs-fixer (PER-CS and PHP 8.4 risky sets), architecture tests (strict_types, final, `#[\Override]`, typed constants, `@api`/`@internal`, declared dependencies only), random-order tests, executable README samples.
 - Supply chain: GitHub Actions pinned to commit SHAs, Dependabot, weekly outdated-dependency check, `composer audit` in CI.
 
-[Unreleased]: https://github.com/slimfony/core/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/slimfony/core/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/slimfony/core/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/slimfony/core/compare/v1.0.6...v2.0.0
 [1.0.6]: https://github.com/slimfony/core/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/slimfony/core/compare/v1.0.4...v1.0.5
