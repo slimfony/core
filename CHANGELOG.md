@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-23
+
+### Fixed
+- **A rotated key is accepted at once by every worker.** A worker that had just taken an older document from the shared cache, or that found another worker fetching, answered `401` to tokens signed with the new key for up to `minRefetchSeconds` (30 seconds by default).
+- Log masking: `password => x` (printed PHP arrays) is masked, and a URL with an IPv6 host (`http://[::1]:8080/…@…`) is not mistaken for one with a password.
+
 ## [2.0.2] - 2026-12-23
 
 Fixes from a security and enterprise-use review. Nothing to change in your code.
@@ -231,7 +237,8 @@ First tagged release: the foundation of the core. Pre-1.0: only classes marked `
 - Quality gates: PHPStan level max, php-cs-fixer (PER-CS and PHP 8.4 risky sets), architecture tests (strict_types, final, `#[\Override]`, typed constants, `@api`/`@internal`, declared dependencies only), random-order tests, executable README samples.
 - Supply chain: GitHub Actions pinned to commit SHAs, Dependabot, weekly outdated-dependency check, `composer audit` in CI.
 
-[Unreleased]: https://github.com/slimfony/core/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/slimfony/core/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/slimfony/core/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/slimfony/core/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/slimfony/core/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/slimfony/core/compare/v1.0.6...v2.0.0
