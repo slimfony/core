@@ -37,7 +37,7 @@ final class JwksKeyProvider implements KeyProvider, ResetInterface
     /** @var array<string, Key> parsed keys of this worker */
     private array $keys = [];
     private float $loadedAt = 0.0; // when the provider sent the document these keys come from
-    private float $lastRefetchAt = 0.0;
+    private float $lastRefetchAt = 0.0; // when the provider was last asked, by this worker or by the one whose document it took
     private readonly string $keyspace;
     private float $failedAt = -\INF; // when the provider last failed to answer: no new attempt for minRefetchSeconds
 
@@ -110,9 +110,9 @@ final class JwksKeyProvider implements KeyProvider, ResetInterface
      */
     private function load(float $now, float $maxAge): void
     {
-        $this->lastRefetchAt = $now;
         $shared = $this->shared();
         if (null !== $shared && $now - $shared['at'] < $maxAge) {
+            $this->lastRefetchAt = $shared['at'];
             $this->adopt($shared['json'], $shared['at']);
 
             return;
@@ -124,6 +124,7 @@ final class JwksKeyProvider implements KeyProvider, ResetInterface
 
         // one worker fetches, the others keep using what they have (no thundering herd on the provider)
         if (apcu_add($this->keyspace . 'lock', 1, 10)) {
+            $this->lastRefetchAt = $now;
             try {
                 $fetched = ($this->fetch)($this->jwksUri);
                 $this->adopt($fetched, $now);

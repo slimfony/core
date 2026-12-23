@@ -184,6 +184,43 @@ final class JwksKeyProviderTest extends TestCase
         self::assertNull($second->keyFor('k1'), 'withdrawn keys die with the document, not ttlSeconds after this worker read it');
     }
 
+    public function testAWorkerThatTookAnOlderDocumentStillLooksUpAKeyItDoesNotKnow(): void
+    {
+        [$old, $new] = [JwtKeys::generate('ES256', 'old'), JwtKeys::generate('ES256', 'new')];
+        $endpoint = new FakeJwksEndpoint([$old]);
+        $clock = new TestClock(1000.0);
+        $provider = fn(): JwksKeyProvider => new JwksKeyProvider(self::URI, cachePrefix: $this->prefix, fetch: $endpoint(...), now: $clock(...));
+        $provider()->warmUp();
+
+        $endpoint->published = [$old, $new]; // the provider rotates
+        $clock->now = 1000.0 + 300;
+        $late = $provider();
+        $late->warmUp(); // takes the shared document, which is five minutes old
+
+        self::assertNotNull($late->keyFor('new'));
+        for ($i = 0; $i < 50; ++$i) {
+            $late->keyFor('random-' . $i);
+        }
+        self::assertSame(2, $endpoint->requests, 'and unknown key ids still cost one request per interval');
+    }
+
+    public function testAWorkerThatFindsAnotherOneFetchingTakesTheNewKeyWithItsNextRequest(): void
+    {
+        [$old, $new] = [JwtKeys::generate('ES256', 'old'), JwtKeys::generate('ES256', 'new')];
+        $endpoint = new FakeJwksEndpoint([$old]);
+        $clock = new TestClock(1000.0);
+        $provider = new JwksKeyProvider(self::URI, cachePrefix: $this->prefix, fetch: $endpoint(...), now: $clock(...));
+        $provider->warmUp();
+
+        $clock->now = 1000.0 + 300;
+        apcu_add($this->prefix . 'lock', 1, 10); // another worker is fetching the rotated keys
+        self::assertNull($provider->keyFor('new'));
+        $endpoint->published = [$old, $new];
+        apcu_store($this->prefix . 'doc', ['json' => ($endpoint)('x'), 'at' => $clock->now]);
+
+        self::assertNotNull($provider->keyFor('new'), 'not only after another minRefetchSeconds');
+    }
+
     public function testTheKeysAreRefreshedBetweenRequestsBeforeTheyExpire(): void
     {
         $endpoint = new FakeJwksEndpoint([JwtKeys::generate('ES256')]);
