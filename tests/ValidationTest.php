@@ -115,11 +115,13 @@ final class ValidationTest extends TestCase
         yield 'JSON' => ['{"password": "s3\"cr3t", "user": "bob"}'];
         yield 'JSON inside JSON' => ['{\"client_secret\":\"s3cr3t\"}'];
         yield 'a header' => ['X-Api-Key: s3cr3t'];
+        yield 'a printed PHP array' => ["['password' => 's3cr3t']"];
+        yield 'an arrow' => ['password => s3cr3t'];
     }
 
     public function testTextWithoutASecretIsLeftAlone(): void
     {
-        foreach (['http://host:8080/users/a@b.example', 'see http://api:80 or mail a@b.example', 'Unexpected token: }', 'unexpected token "x" in line 3', 'password authentication failed for user "app"'] as $text) {
+        foreach (['http://host:8080/users/a@b.example', 'http://[::1]:8080/users/a@b.example', 'see http://api:80 or mail a@b.example', 'Unexpected token: }', 'unexpected token "x" in line 3', 'password authentication failed for user "app"'] as $text) {
             self::assertSame($text, new ContextSanitizer()->mask($text));
         }
     }
