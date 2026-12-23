@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-23
+
+Fixes from a security and enterprise-use review. Nothing to change in your code.
+
 ### Security
 - **`X-HTTP-Method-Override` is ignored** once `Trust::apply()` has run. Symfony honours the header on a `POST` by default, so a rule by method at an ingress or a firewall could be bypassed.
 - **Log masking** also covers a DSN without a user (`redis://:secret@host`), a password with a `/`, and the value after a secret's name in any spelling: `client_secret=x`, `PASSWORD="x"`, `"password": "x"` (also in escaped JSON), `X-Api-Key: x`.
@@ -227,7 +231,8 @@ First tagged release: the foundation of the core. Pre-1.0: only classes marked `
 - Quality gates: PHPStan level max, php-cs-fixer (PER-CS and PHP 8.4 risky sets), architecture tests (strict_types, final, `#[\Override]`, typed constants, `@api`/`@internal`, declared dependencies only), random-order tests, executable README samples.
 - Supply chain: GitHub Actions pinned to commit SHAs, Dependabot, weekly outdated-dependency check, `composer audit` in CI.
 
-[Unreleased]: https://github.com/slimfony/core/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/slimfony/core/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/slimfony/core/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/slimfony/core/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/slimfony/core/compare/v1.0.6...v2.0.0
 [1.0.6]: https://github.com/slimfony/core/compare/v1.0.5...v1.0.6
