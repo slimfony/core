@@ -8,6 +8,7 @@ use Firebase\JWT\JWK;
 use Firebase\JWT\Key;
 use Psr\Log\LoggerInterface;
 use Slimfony\Core\Exception\ConfigurationException;
+use Symfony\Contracts\Service\ResetInterface;
 use Uri\Rfc3986\Uri;
 
 /**
@@ -19,19 +20,23 @@ use Uri\Rfc3986\Uri;
  *   $minRefetchSeconds, so an attacker sending random key ids cannot make the service hammer the provider.
  * - A worker that starts with nothing while another thread is fetching the first document waits for it (up to
  *   $coldStartWaitSeconds) instead of failing its first requests. warmUp() does this at boot.
- * - If the provider is unreachable the keys already loaded keep working (stale if error).
+ * - The keys are fetched again $ttlSeconds after the provider sent them, so a key it withdrew is refused after that long at most.
+ *   Registered as a service, the provider does that between requests (reset()), shortly before it is due, so no caller waits for it.
+ * - If the provider is unreachable the keys already loaded keep working (stale if error), for as long as it stays unreachable.
  * - Only https endpoints (TLS 1.2 or newer, verified certificate), a 3 second timeout and a 256 KiB size limit by default.
  *
  * @api
  */
-final class JwksKeyProvider implements KeyProvider
+final class JwksKeyProvider implements KeyProvider, ResetInterface
 {
     private const int MAX_BYTES = 262_144;
+    /** the part of the time to live after which reset() refreshes the keys, before a request has to */
+    private const float REFRESH_AHEAD = 0.8;
     private const array DEFAULT_ALGORITHM_BY_KEY_TYPE = ['RSA' => 'RS256', 'EC' => 'ES256', 'OKP' => 'EdDSA'];
 
     /** @var array<string, Key> parsed keys of this worker */
     private array $keys = [];
-    private float $loadedAt = 0.0;
+    private float $loadedAt = 0.0; // when the provider sent the document these keys come from
     private float $lastRefetchAt = 0.0;
     private readonly string $keyspace;
     private float $failedAt = -\INF; // when the provider last failed to answer: no new attempt for minRefetchSeconds
@@ -69,7 +74,20 @@ final class JwksKeyProvider implements KeyProvider
     public function warmUp(): void
     {
         if ([] === $this->keys) {
-            $this->load(($this->now)(), false);
+            $this->load(($this->now)(), $this->ttlSeconds);
+        }
+    }
+
+    /**
+     * Runs after the response of every request: when the keys are about to expire they are refreshed here, where no caller waits.
+     */
+    #[\Override]
+    public function reset(): void
+    {
+        $now = ($this->now)();
+        $due = $this->ttlSeconds * self::REFRESH_AHEAD;
+        if ([] !== $this->keys && $now - $this->loadedAt >= $due) {
+            $this->load($now, $due);
         }
     }
 
@@ -79,23 +97,23 @@ final class JwksKeyProvider implements KeyProvider
         $now = ($this->now)();
 
         if ([] === $this->keys || $now - $this->loadedAt >= $this->ttlSeconds) {
-            $this->load($now, false);
+            $this->load($now, $this->ttlSeconds);
         } elseif (!isset($this->keys[$keyId]) && $now - $this->lastRefetchAt >= $this->minRefetchSeconds) {
-            $this->load($now, true); // unknown key id: the provider may have rotated its keys
+            $this->load($now, $this->minRefetchSeconds); // unknown key id: the provider may have rotated its keys
         }
 
         return $this->keys[$keyId] ?? null;
     }
 
-    private function load(float $now, bool $force): void
+    /**
+     * @param float $maxAge seconds; the shared document is good enough when it is younger, otherwise the provider is asked
+     */
+    private function load(float $now, float $maxAge): void
     {
         $this->lastRefetchAt = $now;
-        $shared = apcu_fetch($this->keyspace . 'doc');
-        $json = self::json($shared);
-        $at = \is_array($shared) ? ($shared['at'] ?? null) : null;
-
-        if (null !== $json && \is_float($at) && $now - $at < ($force ? $this->minRefetchSeconds : $this->ttlSeconds)) {
-            $this->adopt($json, $now);
+        $shared = $this->shared();
+        if (null !== $shared && $now - $shared['at'] < $maxAge) {
+            $this->adopt($shared['json'], $shared['at']);
 
             return;
         }
@@ -113,40 +131,48 @@ final class JwksKeyProvider implements KeyProvider
             } catch (\Throwable $e) {
                 $this->failedAt = $now;
                 $this->logger?->warning('JWKS refresh failed, keeping the keys already loaded: {error}', ['error' => $e::class]);
-                if ([] === $this->keys && null !== $json) {
-                    $this->adopt($json, $now); // an expired document is better than none
+                if ([] === $this->keys && null !== $shared) {
+                    $this->adopt($shared['json'], $shared['at']); // an expired document is better than none
                 }
             } finally {
                 apcu_delete($this->keyspace . 'lock');
             }
         } elseif ([] === $this->keys) {
-            $this->adoptWhenPublished($json, $now);
+            $this->adoptWhenPublished($shared, $now);
         }
     }
 
     /**
      * Another thread is fetching and this one has nothing: wait for the document (bounded), or take an expired one.
+     *
+     * @param array{json: string, at: float}|null $shared
      */
-    private function adoptWhenPublished(?string $json, float $start): void
+    private function adoptWhenPublished(?array $shared, float $start): void
     {
-        while (null === $json && ($this->now)() - $start < $this->coldStartWaitSeconds) {
+        while (null === $shared && ($this->now)() - $start < $this->coldStartWaitSeconds) {
             usleep(20_000);
-            $json = self::json(apcu_fetch($this->keyspace . 'doc'));
+            $shared = $this->shared();
         }
-        if (null !== $json) {
-            $this->adopt($json, $start);
+        if (null !== $shared) {
+            $this->adopt($shared['json'], $shared['at']);
         }
     }
 
-    /** The JSON of the shared APCu entry, null when there is none (or it is not ours). */
-    private static function json(mixed $shared): ?string
+    /**
+     * The document all workers share and when the provider sent it, null when there is none (or it is not ours).
+     *
+     * @return array{json: string, at: float}|null
+     */
+    private function shared(): ?array
     {
+        $shared = apcu_fetch($this->keyspace . 'doc');
         $json = \is_array($shared) ? ($shared['json'] ?? null) : null;
+        $at = \is_array($shared) ? ($shared['at'] ?? null) : null;
 
-        return \is_string($json) ? $json : null;
+        return \is_string($json) && \is_float($at) ? ['json' => $json, 'at' => $at] : null;
     }
 
-    private function adopt(string $json, float $now): void
+    private function adopt(string $json, float $fetchedAt): void
     {
         $document = json_decode($json, true, 16, \JSON_THROW_ON_ERROR);
         $keys = \is_array($document) && \is_array($document['keys'] ?? null) ? $document['keys'] : [];
@@ -175,7 +201,7 @@ final class JwksKeyProvider implements KeyProvider
             throw new \UnexpectedValueException('The JWKS document has no usable key.');
         }
         $this->keys = $parsed;
-        $this->loadedAt = $now;
+        $this->loadedAt = $fetchedAt;
     }
 
     private static function download(string $uri): string // @phpstan-ignore method.unused (the default of $fetch)

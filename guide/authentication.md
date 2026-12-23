@@ -52,11 +52,13 @@ A token is accepted only if all of this holds:
 - Its algorithm is on the allow-list (`RS256`, `ES256`, `EdDSA` by default; shared-secret algorithms and `none` cannot be configured) and equals the algorithm of the key named by its `kid`.
 - The signature verifies, `iss` equals the issuer, the audience is among `aud`, `sub` is present, `exp` is present and not past and `nbf` is not in the future (30 seconds of leeway by default).
 
-Anything else is a 401 without a reason. Scopes come from the space separated `scope` claim and the `scp` array.
+Anything else is a 401 without a reason. Scopes come from the `scope` and `scp` claims, each a space separated string or a list (Microsoft Entra ID sends `scp` as a string, Okta as a list).
 
 Keys come from a `KeyProvider`:
 
-- `JwksKeyProvider` reads the identity provider's JWKS endpoint (https only, 3 second timeout, 256 KiB limit). The document is shared between workers in APCu (needs `ext-apcu`); every worker keeps the parsed keys in memory. An unknown `kid` triggers a refetch, at most once per 30 seconds, so random key ids cannot make the service hammer the provider. If the provider is down, the keys already loaded keep working.
+- `JwksKeyProvider` reads the identity provider's JWKS endpoint (https only, 3 second network timeout, 256 KiB limit). The document is shared between workers in APCu (needs `ext-apcu`); every worker keeps the parsed keys in memory. An unknown `kid` triggers a refetch, at most once per 30 seconds, so random key ids cannot make the service hammer the provider. A key the provider withdraws is refused after `ttlSeconds` (10 minutes) at most, counted from the download. If the provider is down, the keys already loaded keep working for as long as it stays down.
+
+  Register the provider as a service too and the document is renewed between requests, before it expires, instead of by the request that finds it expired: `$c->register(JwksKeyProvider::class)->setSynthetic(true)->setPublic(true)` in `services.php`, and the same object in the Kernel's synthetic services.
 - `StaticKeyProvider` holds fixed keys, for example a PEM from a secret file: `new StaticKeyProvider(['key-1' => new Key($pem, 'RS256')])` with `Firebase\JWT\Key`.
 
 A signature check is the most expensive thing a request does (see Performance). A token that verified successfully is remembered by its hash for 30 seconds (`cacheSeconds`), never beyond its own `exp`, so repeated calls with the same token cost a hash and a lookup. A token revoked at the identity provider therefore stays usable for at most that long; `cacheSeconds: 0` verifies every request. Only successes are remembered, so invalid tokens cannot fill the cache.

@@ -90,6 +90,16 @@ final class JwtAuthenticatorTest extends TestCase
         self::assertSame(['a', 'b'], $principal->scopes);
     }
 
+    public function testScpMayBeAStringTheWayEntraSendsIt(): void
+    {
+        $keys = JwtKeys::generate('ES256');
+
+        $principal = self::authenticator($keys)->authenticate(self::bearer($keys->token(self::claims(['scope' => null, 'scp' => 'orders.read orders.write']))));
+
+        self::assertNotNull($principal);
+        self::assertSame(['orders.read', 'orders.write'], $principal->scopes);
+    }
+
     /**
      * @param \Closure(JwtKeys): string $forge builds the token that must be refused
      */

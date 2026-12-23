@@ -168,6 +168,44 @@ final class JwksKeyProviderTest extends TestCase
         self::assertNotNull($second->keyFor('k1'), 'an expired document is better than none');
     }
 
+    public function testKeysAreAsOldAsTheirDocumentNotAsTheWorkerThatReadIt(): void
+    {
+        $endpoint = new FakeJwksEndpoint([JwtKeys::generate('ES256')]);
+        $clock = new TestClock(1000.0);
+        $provider = fn(): JwksKeyProvider => new JwksKeyProvider(self::URI, ttlSeconds: 600, cachePrefix: $this->prefix, fetch: $endpoint(...), now: $clock(...));
+        self::assertNotNull($provider()->keyFor('k1'));
+
+        $clock->now = 1000.0 + 590;
+        $second = $provider();
+        self::assertNotNull($second->keyFor('k1'), 'the shared document is still good');
+
+        $endpoint->published = [JwtKeys::generate('ES256', 'k2')]; // the provider withdrew k1
+        $clock->now = 1000.0 + 601;
+        self::assertNull($second->keyFor('k1'), 'withdrawn keys die with the document, not ttlSeconds after this worker read it');
+    }
+
+    public function testTheKeysAreRefreshedBetweenRequestsBeforeTheyExpire(): void
+    {
+        $endpoint = new FakeJwksEndpoint([JwtKeys::generate('ES256')]);
+        $clock = new TestClock(1000.0);
+        $provider = new JwksKeyProvider(self::URI, ttlSeconds: 600, cachePrefix: $this->prefix, fetch: $endpoint(...), now: $clock(...));
+        $provider->reset();
+        self::assertSame(0, $endpoint->requests, 'nobody has asked for a key yet');
+        $provider->warmUp();
+
+        $clock->now = 1000.0 + 400;
+        $provider->reset();
+        self::assertSame(1, $endpoint->requests, 'the keys are fresh');
+
+        $clock->now = 1000.0 + 500;
+        $provider->reset();
+        self::assertSame(2, $endpoint->requests);
+
+        $clock->now = 1000.0 + 700;
+        self::assertNotNull($provider->keyFor('k1'));
+        self::assertSame(2, $endpoint->requests, 'the request did not wait for the provider');
+    }
+
     public function testADeadProviderIsNotAskedAgainOnEveryRequest(): void
     {
         $endpoint = new FakeJwksEndpoint([JwtKeys::generate('ES256')]);

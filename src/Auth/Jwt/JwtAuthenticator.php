@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Request;
  * the signature verifies with the key named by `kid`, `iss` equals the configured issuer, the audience is among `aud`,
  * `sub` is present, and `exp` is present and not past (`nbf` not in the future), with the configured leeway.
  * Any failure returns null (the middleware answers 401); the reason is never sent to the caller.
- * Scopes come from the space separated `scope` claim and/or the `scp` array.
+ * Scopes come from the `scope` and `scp` claims, each a space separated string or a list (Entra sends `scp` as a string, Okta as a list).
  *
  * Speed: a signature check is the most expensive thing a request does. A token that verified successfully is
  * remembered (by its hash) for `$cacheSeconds`, never beyond its own `exp`, so repeated calls with the same token
@@ -166,19 +166,23 @@ final class JwtAuthenticator implements Authenticator
             return null;
         }
 
+        $scopes = [...self::scopes($claims['scope'] ?? null), ...self::scopes($claims['scp'] ?? null)];
+
+        return new Principal($subject, array_values(array_unique($scopes)), $claims);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function scopes(mixed $claim): array
+    {
         $scopes = [];
-        if (\is_string($claims['scope'] ?? null)) {
-            $parts = preg_split('/\s+/', trim($claims['scope']), -1, \PREG_SPLIT_NO_EMPTY);
-            $scopes = false === $parts ? [] : $parts;
-        }
-        if (\is_array($claims['scp'] ?? null)) {
-            foreach ($claims['scp'] as $scope) {
-                if (\is_string($scope) && '' !== $scope) {
-                    $scopes[] = $scope;
-                }
+        foreach (\is_array($claim) ? $claim : explode(' ', \is_string($claim) ? $claim : '') as $scope) {
+            if (\is_string($scope) && '' !== trim($scope)) {
+                $scopes[] = trim($scope);
             }
         }
 
-        return new Principal($subject, array_values(array_unique($scopes)), $claims);
+        return $scopes;
     }
 }
