@@ -68,6 +68,18 @@ final class IdempotencyMiddlewareTest extends TestCase
         self::assertNull($first->headers->get('Idempotent-Replayed'));
     }
 
+    public function testTheRepeatedRequestAlsoLearnsWhereTheNewResourceIs(): void
+    {
+        $created = static fn(): Response => new Response('', 201, ['Location' => 'https://api.example.com/orders/1?a=b:c']);
+
+        $this->middleware->process(self::request(), $created);
+        $replayed = $this->middleware->process(self::request(), $created);
+
+        self::assertSame('true', $replayed->headers->get('Idempotent-Replayed'));
+        self::assertSame('https://api.example.com/orders/1?a=b:c', $replayed->headers->get('Location'));
+        self::assertSame('', $replayed->getContent());
+    }
+
     public function testTheSameKeyWithADifferentRequestIsAMistake(): void
     {
         $ran = new Attempts();

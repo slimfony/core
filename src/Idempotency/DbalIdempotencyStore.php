@@ -15,6 +15,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * - Every call is one statement of its own (no transaction of the caller is joined): an answer is kept only after the
  *   work is done. If the process dies between the two, the request runs again after the lock expires: for work that must
  *   never happen twice, the handler needs its own guard too (see Attributes::IDEMPOTENCY_KEY, a unique column).
+ * - The body is kept as base64, followed by `:` and the base64 of the `Location` header when there is one: a character that
+ *   base64 never contains, so the table needs no column of its own for it.
  * - A new key costs one statement (the claim, which also takes over an expired row); a repeated key one more, which
  *   also reads the kept answer, so stored() right after begin() needs no query.
  *
@@ -109,7 +111,7 @@ final class DbalIdempotencyStore implements IdempotencyStore, ResetInterface
         unset($this->claims[$key]);
         $this->connection->executeStatement(
             "UPDATE idempotency_keys SET state = 'done', response_status = ?, response_body = ?, content_type = ?, created_at = ? WHERE idempotency_key = ?" . (null === $claimedAt ? '' : " AND state = 'working' AND created_at = ?"),
-            [$response->status, base64_encode($response->body), $response->contentType, ($this->now)(), $key, ...(null === $claimedAt ? [] : [$claimedAt])],
+            [$response->status, base64_encode($response->body) . (null === $response->location ? '' : ':' . base64_encode($response->location)), $response->contentType, ($this->now)(), $key, ...(null === $claimedAt ? [] : [$claimedAt])],
         );
     }
 
@@ -143,8 +145,10 @@ final class DbalIdempotencyStore implements IdempotencyStore, ResetInterface
         if (!is_numeric($status) || !\is_string($body) || !\is_string($contentType)) {
             return null;
         }
-        $decoded = base64_decode($body, true);
+        $parts = explode(':', $body, 2);
+        $decoded = base64_decode($parts[0], true);
+        $location = isset($parts[1]) ? base64_decode($parts[1], true) : null;
 
-        return false === $decoded ? null : new StoredResponse((int) $status, $decoded, $contentType);
+        return false === $decoded || false === $location ? null : new StoredResponse((int) $status, $decoded, $contentType, $location);
     }
 }

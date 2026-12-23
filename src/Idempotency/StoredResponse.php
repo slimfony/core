@@ -15,5 +15,6 @@ final readonly class StoredResponse
         public int $status,
         public string $body,
         public string $contentType,
+        public ?string $location = null,
     ) {}
 }
