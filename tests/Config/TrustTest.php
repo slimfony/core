@@ -20,6 +20,7 @@ final class TrustTest extends TestCase
         // Symfony keeps this in static state: never let it leak into other tests
         Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR);
         Request::setTrustedHosts([]);
+        Request::setAllowedHttpMethodOverride(null);
     }
 
     private static function forwarded(string $remoteAddr): Request
@@ -44,6 +45,13 @@ final class TrustTest extends TestCase
 
         self::assertSame(200, $kernel->handle(Request::create('http://api.example.com/hello/x'))->getStatusCode());
         self::assertSame(400, $kernel->handle(Request::create('http://evil.example.net/hello/x'))->getStatusCode());
+    }
+
+    public function testAHeaderCannotTurnAPostIntoAnotherMethod(): void
+    {
+        new Trust(new Env([]))->apply();
+
+        self::assertSame('POST', Request::create('/orders/1', 'POST', server: ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'DELETE'])->getMethod());
     }
 
     public function testNoSecretValueEverEndsUpInTheCompiledCache(): void

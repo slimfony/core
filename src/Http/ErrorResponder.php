@@ -6,7 +6,7 @@ namespace Slimfony\Core\Http;
 
 use Psr\Log\LoggerInterface;
 use Slimfony\Core\Exception\HttpException;
-use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
+use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
@@ -34,7 +34,7 @@ final readonly class ErrorResponder
             $e instanceof ResourceNotFoundException => new ProblemResponse(404, $requestId),
             $e instanceof MethodNotAllowedException => new ProblemResponse(405, $requestId, headers: ['Allow' => implode(', ', $e->getAllowedMethods())]),
             $e instanceof HttpException => new ProblemResponse($e->status, $requestId, $e->detail, $e->headers),
-            $e instanceof SuspiciousOperationException => new ProblemResponse(400, $requestId), // e.g. a Host outside TRUSTED_HOSTS
+            $e instanceof RequestExceptionInterface => new ProblemResponse(400, $requestId), // the client's mistake: a Host outside TRUSTED_HOSTS, `?limit=abc` for getInt(), a body that is not JSON
             default => $this->unexpected($requestId, $e),
         };
     }

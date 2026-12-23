@@ -13,6 +13,7 @@ use Slimfony\Core\Tests\Fixtures\Hello;
 use Slimfony\Core\Tests\Fixtures\Leaky;
 use Slimfony\Core\Tests\Fixtures\NoContent;
 use Slimfony\Core\Tests\Fixtures\NotAResponse;
+use Slimfony\Core\Tests\Fixtures\ReadsInput;
 use Slimfony\Core\Tests\Fixtures\SeenStatus;
 use Slimfony\Core\Tests\Fixtures\UseBroken;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -30,6 +31,7 @@ return static function (ContainerBuilder $c): void {
     $c->register(BrokenReset::class)->setAutoconfigured(true);
     $c->register(UseBroken::class)->setAutowired(true);
     $c->register(Gone::class);
+    $c->register(ReadsInput::class);
     $c->register(SeenStatus::class);
     $c->setParameter('slimfony.middleware', [SeenStatus::class]);
 };

@@ -28,6 +28,17 @@ final class KernelFailureTest extends TestCase
         self::assertSame(['error: Unhandled exception'], $logger->records);
     }
 
+    public function testInputTheControllerCannotReadIsTheClientsMistakeNotAnErrorInTheLog(): void
+    {
+        $logger = new RecordingLogger();
+        $kernel = TestKernel::create(logger: $logger);
+
+        self::assertSame(200, $kernel->handle(Request::create('/input?limit=5'))->getStatusCode());
+        self::assertSame(400, $kernel->handle(Request::create('/input?limit=abc'))->getStatusCode());
+        self::assertSame(400, $kernel->handle(Request::create('/input', 'POST', content: '{"broken'))->getStatusCode());
+        self::assertSame([], $logger->records, 'a client must not be able to raise an alert');
+    }
+
     public function testMiddlewareThatThrowsStillYieldsAProblemResponseNotAFatalError(): void
     {
         $kernel = new Kernel(self::FIXTURES . '/Bad/throwing_middleware.php', self::FIXTURES . '/Bad/empty_routes.php');

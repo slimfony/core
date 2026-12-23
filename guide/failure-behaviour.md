@@ -7,6 +7,7 @@ What the core does when something goes wrong, and what is left to the platform. 
 | What happens | What the core does | What you set |
 |---|---|---|
 | A request throws | A generic `500` problem+json without internals, logged with the request id; the worker goes on. | `APP_DEBUG` stays off outside development. |
+| A request cannot be read (`?limit=abc` for `getInt()`, a body that is not JSON for `toArray()`, a `Host` that is not allowed) | A `400` without details; nothing is logged as an error. | Validate what the client should hear about, and throw your own `HttpException` with a `detail`. |
 | A request is slow or hangs | Nothing: the core has no deadline of its own. | Timeouts at the edge (Caddy `timeouts`: `read_header`, `read_body`, `write`) and in the database (`statement_timeout`, the connect timeout of `ConnectionFactory`). |
 | Too much load | Nothing: the core does not queue or shed load. | The web server's queue and wait settings, rate limits and `429`/`503` with `Retry-After` at the ingress; `request_body max_size` at the edge. |
 | A state reset fails | The worker stops (the state is unknown); the server starts it again. | |

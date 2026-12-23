@@ -10,6 +10,7 @@ use Slimfony\Core\Tests\Fixtures\Hello;
 use Slimfony\Core\Tests\Fixtures\Leaky;
 use Slimfony\Core\Tests\Fixtures\NoContent;
 use Slimfony\Core\Tests\Fixtures\NotAResponse;
+use Slimfony\Core\Tests\Fixtures\ReadsInput;
 use Slimfony\Core\Tests\Fixtures\UseBroken;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
@@ -24,4 +25,5 @@ return static function (RouteCollection $r): void {
     $r->add('notresponse', new Route('/notresponse', ['_controller' => NotAResponse::class]));
     $r->add('boom', new Route('/boom', ['_controller' => Boom::class]));
     $r->add('gone', new Route('/gone', ['_controller' => Gone::class]));
+    $r->add('input', new Route('/input', ['_controller' => ReadsInput::class]));
 };

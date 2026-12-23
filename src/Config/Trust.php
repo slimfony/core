@@ -17,6 +17,9 @@ use Uri\Rfc3986\Uri;
  *   TRUSTED_HOSTS    comma separated exact host names (e.g. api.example.com); other Host headers get a 400; empty = any host.
  *                    An entry that is not a host name (a scheme, a port, a path) is refused at boot.
  *
+ * The method of a request is the one on its request line: `X-HTTP-Method-Override` is ignored, so what an ingress or a firewall
+ * allows by method is what the application sees.
+ *
  * apply() is the one place that writes Symfony's static request state. Call it once, before the worker loop.
  *
  * @api
@@ -30,6 +33,8 @@ final readonly class Trust
         if (Request::getHttpMethodParameterOverride()) {
             throw new ConfigurationException('HTTP method parameter override must stay disabled.');
         }
+
+        Request::setAllowedHttpMethodOverride([]); // Symfony honours the X-HTTP-Method-Override header of a POST by default
 
         Request::setTrustedProxies(
             self::list($this->env->get('TRUSTED_PROXIES')),
