@@ -15,9 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
  * The process calls `serve()` between its units of work; it answers at most one waiting request and never waits for
  * a new one. Metrics must live in a storage the process itself reads (not APCu, which a CLI process does not share).
  * Only `GET /metrics` exists, and the core's MetricsController decides who may read (bearer token). A client
- * that sends its request slowly can hold the process for at most a second in all (the whole request head must arrive
- * within that), so this is meant for the private network of the cluster, where only Prometheus connects. The address
- * of the peer is what the controller's address list (CIDR) is checked against.
+ * that is slow can hold the process for about three seconds (two for its request head, one for reading the answer),
+ * before its token is checked. So this is meant for a private network where only Prometheus can connect (a network
+ * policy). The address of the peer is what the controller's address list (CIDR) is checked against.
  *
  * @api
  */

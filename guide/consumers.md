@@ -33,5 +33,5 @@ new ConsumerRunner($kernel, maxMessages: 10_000)->run(static function () use ($q
 ```
 
 Tag log lines of a message with `RequestContext::start($requestId, $traceId)`, the same way the request id middleware does for a request. The metrics of such a process live in its own memory: give it a `Storage` that is shared with whatever serves `/metrics`.
-`ProcessMetricsEndpoint` lets Prometheus scrape such a process, which has no web server: the loop calls `serve()` between messages, it answers at most one waiting `GET /metrics` (access is decided by `MetricsController`, so the token rules are the same) and never blocks.
+`ProcessMetricsEndpoint` lets Prometheus scrape such a process, which has no web server: the loop calls `serve()` between messages, it answers at most one waiting `GET /metrics` (access is decided by `MetricsController`, so the token rules are the same) and does not wait when there is none. A client that connects and then sends or reads slowly can hold the loop for about three seconds, before its token is checked: let only Prometheus reach that port (a network policy).
 

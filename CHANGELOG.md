@@ -4,6 +4,20 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Security
+- **`X-HTTP-Method-Override` is ignored** once `Trust::apply()` has run. Symfony honours the header on a `POST` by default, so a rule by method at an ingress or a firewall could be bypassed.
+- **Log masking** also covers a DSN without a user (`redis://:secret@host`), a password with a `/`, and the value after a secret's name in any spelling: `client_secret=x`, `PASSWORD="x"`, `"password": "x"` (also in escaped JSON), `X-Api-Key: x`.
+- **`JwksKeyProvider` counts the age of the keys from the download.** A worker that took the document from the shared cache counted from the moment it read it, so a key the provider had withdrawn could stay valid for almost twice `ttlSeconds`.
+
+### Fixed
+- **Input that cannot be read is a `400`, not a `500`** with an error in the log: every `RequestExceptionInterface` of Symfony (`?limit=abc` for `getInt()`, an array where a text is expected, a body that is not JSON for `toArray()`).
+- **`JwtAuthenticator` reads `scp` as a space separated string too**, which is what Microsoft Entra ID sends; the caller had no scopes before.
+- **A replayed answer has its `Location` header.** `StoredResponse` has a fourth, optional argument for it. The table is unchanged; during a rolling update a replica with an older version answers a replay of such a request with `409` and `Retry-After`.
+- An error `detail` that is not valid UTF-8 no longer turns the answer into a `500`.
+
+### Added
+- `JwksKeyProvider` implements `ResetInterface`: registered as a service, it renews the keys between requests, before they expire.
+
 ## [2.0.1] - 2026-12-22
 
 ### Fixed
