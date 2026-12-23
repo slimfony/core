@@ -16,10 +16,17 @@ final class ContextSanitizer
     private const int MAX_DEPTH = 5;
     private const int MAX_TEXT_BYTES = 16_384;
 
-    /** Each pattern is linear in the text: possessive runs, and a JWT can only start where a run of its characters starts. */
+    /** a secret's value: quoted (also inside an escaped JSON text), or up to the next space, `&` or quote */
+    private const string VALUE = '(?:\\\\"(?:[^"\\\\]|\\\\[^"])*+|"(?:[^"\\\\]|\\\\.)*+"?|\'[^\']*+\'?|[^&\s"\']++)';
+
+    /** Each pattern is linear in the text: possessive or bounded runs, and a JWT can only start where a run of its characters starts. */
     private const array PATTERNS = [
-        '#(://[^/\s:@]+:)[^\s/]+@#' => '$1[redacted]@', // up to the last @: a password may contain one
-        '/\b(password|passwd|pwd|secret|token|access_token|refresh_token|api[_-]?key)=[^&\s"\']+/i' => '$1=[redacted]',
+        // scheme://user:password@ (the user may be empty, the password may contain @ and /); `:8080/` is a port, not a password
+        '#(://[^/\s:@]*+:)(?!\d{1,5}(?:[/?\#\s]|$))(?:[^\s@:]|:(?!//))*+@(?:[^\s/@]*+@)*+#' => '$1[redacted]@',
+        // password=x, client_secret="x", {"token": "x"}
+        '/((?:password|passwd|pwd|secret|token|api[_-]?key)[\w-]{0,32}+(?:\s?=|\\\\?["\']\s{0,4}:)\s{0,4})' . self::VALUE . '/i' => '$1[redacted]',
+        // password: x, X-Api-Key: x (not `token: x`: parsers write "unexpected token: x")
+        '/((?:password|passwd|secret|api[_-]?key)[\w-]{0,32}+:\s{0,4})(?!\[redacted\])' . self::VALUE . '/i' => '$1[redacted]',
         '#\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}+#i' => '$1 [redacted]',
         '#(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}+\.[A-Za-z0-9_-]{4,}+\.[A-Za-z0-9_-]*+#' => '[redacted jwt]',
     ];
@@ -50,7 +57,8 @@ final class ContextSanitizer
 
     /**
      * Masks what must not be in a log line wherever it stands in a text: the password part of anything URL/DSN shaped
-     * (scheme://user:password@host), the credential after `Bearer` or `Basic`, and anything that looks like a JWT.
+     * (scheme://user:password@host), the value after a secret's name (`password=x`, `"client_secret": "x"`, `X-Api-Key: x`),
+     * the credential after `Bearer` or `Basic`, and anything that looks like a JWT.
      */
     public function mask(string $text): string
     {

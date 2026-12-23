@@ -91,6 +91,39 @@ final class ValidationTest extends TestCase
         self::assertStringContainsString('x=1', $text);
     }
 
+    #[DataProvider('textsWithASecret')]
+    public function testASecretIsMaskedHoweverItIsWritten(string $text): void
+    {
+        $masked = new ContextSanitizer()->mask($text . ' tail');
+
+        self::assertStringNotContainsString('s3', $masked);
+        self::assertStringNotContainsString('cr3t', $masked);
+        self::assertStringContainsString('[redacted]', $masked);
+        self::assertStringEndsWith(' tail', $masked);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function textsWithASecret(): iterable
+    {
+        yield 'a DSN without a user' => ['redis://:s3cr3t@cache:6379'];
+        yield 'a DSN whose password has a slash' => ['pgsql://app:s3/cr3t@db/shop'];
+        yield 'a name that ends in secret' => ['client_secret=s3cr3t&x=1'];
+        yield 'an environment variable in quotes' => ['DB_PASSWORD="s3 cr3t"'];
+        yield 'single quotes' => ["password='s3 cr3t'"];
+        yield 'JSON' => ['{"password": "s3\"cr3t", "user": "bob"}'];
+        yield 'JSON inside JSON' => ['{\"client_secret\":\"s3cr3t\"}'];
+        yield 'a header' => ['X-Api-Key: s3cr3t'];
+    }
+
+    public function testTextWithoutASecretIsLeftAlone(): void
+    {
+        foreach (['http://host:8080/users/a@b.example', 'see http://api:80 or mail a@b.example', 'Unexpected token: }', 'unexpected token "x" in line 3', 'password authentication failed for user "app"'] as $text) {
+            self::assertSame($text, new ContextSanitizer()->mask($text));
+        }
+    }
+
     public function testMaskingStaysFastOnHostileTextAndNeverWritesAnythingUnchecked(): void
     {
         $started = microtime(true);
@@ -100,5 +133,11 @@ final class ValidationTest extends TestCase
         self::assertLessThan(20_000, \strlen($masked));
         self::assertStringContainsString('bytes cut', $masked);
         self::assertStringNotContainsString('eyJ-eyJ-eyJ-eyJ-' . str_repeat('eyJ-', 5_000), $masked);
+
+        $started = microtime(true);
+        foreach (['://a:', '://a:b@', 'token-', '"password":"', 'password=\\', 'a@'] as $piece) {
+            self::assertNotSame('', new ContextSanitizer()->mask(str_repeat($piece, 5_000)));
+        }
+        self::assertLessThan(1.0, microtime(true) - $started);
     }
 }
